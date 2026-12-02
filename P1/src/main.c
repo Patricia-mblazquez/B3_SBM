@@ -23,6 +23,7 @@
 /* Includes ------------------------------------------------------------------*/
 #include "main.h"
 
+
 #ifdef _RTE_
 #include "RTE_Components.h"             // Component selection
 #endif
@@ -33,6 +34,11 @@
 #ifdef RTE_CMSIS_RTOS2_RTX5
 
 #include "i2c_bus.h"
+#include "lcd.h"
+#include "joystick.h"
+#include "pwm.h"
+
+
 /**
   * Override default HAL_GetTick function
   */
@@ -114,7 +120,18 @@ int main(void)
 
   /* Create thread functions that start executing, 
   Example: osThreadNew(app_main, NULL, NULL); */
-	Init_Th_I2C();
+	
+	//Init_Th_I2C();
+	
+	Init_Thread_LCD();
+	Init_Thread_LCD_test();
+	
+	Joystick_Init();
+	Init_Thjoy_Test();
+	
+	Init_ThPWM();
+	Init_ThPWM_Prueba();
+
   /* Start thread execution */
   osKernelStart();
 #endif

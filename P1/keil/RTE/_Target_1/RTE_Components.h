@@ -23,6 +23,13 @@
 #define RTE_Drivers_I2C1                /* Driver I2C1 */
 #define RTE_Drivers_I2C2                /* Driver I2C2 */
 #define RTE_Drivers_I2C3                /* Driver I2C3 */
+/* Keil::CMSIS Driver:SPI@2.18 */
+#define RTE_Drivers_SPI1                /* Driver SPI1 */
+#define RTE_Drivers_SPI2                /* Driver SPI2 */
+#define RTE_Drivers_SPI3                /* Driver SPI3 */
+#define RTE_Drivers_SPI4                /* Driver SPI4 */
+#define RTE_Drivers_SPI5                /* Driver SPI5 */
+#define RTE_Drivers_SPI6                /* Driver SPI6 */
 /* Keil::Device:STM32Cube Framework:Classic@1.8.1 */
 #define RTE_DEVICE_FRAMEWORK_CLASSIC
 /* Keil::Device:STM32Cube HAL:Common@1.8.1 */
@@ -39,6 +46,10 @@
 #define RTE_DEVICE_HAL_PWR
 /* Keil::Device:STM32Cube HAL:RCC@1.8.1 */
 #define RTE_DEVICE_HAL_RCC
+/* Keil::Device:STM32Cube HAL:SPI@1.8.1 */
+#define RTE_DEVICE_HAL_SPI
+/* Keil::Device:STM32Cube HAL:TIM@1.8.1 */
+#define RTE_DEVICE_HAL_TIM
 /* Keil::Device:Startup@2.6.3 */
 #define RTE_DEVICE_STARTUP_STM32F4XX    /* Device Startup for STM32F4 */
 
