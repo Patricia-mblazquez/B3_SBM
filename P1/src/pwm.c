@@ -40,8 +40,6 @@ static void ThPWM_Prueba(void *argument);
 int Init_ThPWM_Prueba(void);
 
 // Control de PWM
-static void pwm_start(void);
-static void pwm_stop(void);
 static void pwm_set_frecuencia(uint32_t freq_hz); // Cambiar el tono del bip
 
 
@@ -121,34 +119,34 @@ static void ThPWM (void *argument) {
 		switch (mensaje.bip) {
 			case BIP_CORTO_OK:
 				pwm_set_frecuencia(2000U);            // Tono agudo (2 kHz)
-				pwm_start();
+				HAL_TIM_PWM_Start(&htim1, TIM_CHANNEL_1);
 				osDelay(BIP_DURACION_CORTA);
-				pwm_stop();
+				HAL_TIM_PWM_Stop(&htim1, TIM_CHANNEL_1);
 				break;
 				
 			case BIP_DOBLE_AVISO:
 				pwm_set_frecuencia(1500U);            // Tono medio (1.5 kHz), dos pitidos
-				pwm_start();
+				HAL_TIM_PWM_Start(&htim1, TIM_CHANNEL_1);
 				osDelay(BIP_DURACION_CORTA);
-				pwm_stop();
+				HAL_TIM_PWM_Stop(&htim1, TIM_CHANNEL_1);
 				osDelay(80U);
-				pwm_start();
+				HAL_TIM_PWM_Start(&htim1, TIM_CHANNEL_1);
 				osDelay(BIP_DURACION_CORTA);
-				pwm_stop();
+				HAL_TIM_PWM_Stop(&htim1, TIM_CHANNEL_1);
 				break;
 				
 			case BIP_ALARMA:
 				pwm_set_frecuencia(600U);             // Tono grave (600 Hz) y largo
-				pwm_start();
+				HAL_TIM_PWM_Start(&htim1, TIM_CHANNEL_1);
 				osDelay(BIP_DURACION_LARGA);
-				pwm_stop();
+				HAL_TIM_PWM_Stop(&htim1, TIM_CHANNEL_1);
 				break;
 				
 			default:                                // Si se envía otro valor, hace el bip estándar de 1 kHz
 				pwm_set_frecuencia(1000U);
-				pwm_start();
+				HAL_TIM_PWM_Start(&htim1, TIM_CHANNEL_1);
 				osDelay(BIP_DURACION_CORTA);
-				pwm_stop();
+				HAL_TIM_PWM_Stop(&htim1, TIM_CHANNEL_1);
 				break;
 		}
 	}
@@ -167,15 +165,6 @@ static void pwm_set_frecuencia(uint32_t freq_hz) {
 	__HAL_TIM_SET_COMPARE(&htim1, TIM_CHANNEL_1, (nuevo_periodo + 1U) / 2U);
 	__HAL_TIM_SET_COUNTER(&htim1, 0U);
 }
-
-static void pwm_start(void){
-	HAL_TIM_PWM_Start(&htim1, TIM_CHANNEL_1);
-}
-
-static void pwm_stop(void){
-	HAL_TIM_PWM_Stop(&htim1, TIM_CHANNEL_1);
-}
-
 
 /*==========================================================
 =                    THREAD DE PRUEBA                       =
@@ -205,3 +194,5 @@ static void ThPWM_Prueba (void *argument) {
 		}
 	}
 }
+
+

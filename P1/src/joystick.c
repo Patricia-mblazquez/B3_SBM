@@ -176,8 +176,13 @@ static void Timerjoy_Callback (void const *arg) {
 	// [NUEVO] Si venimos de soltar el joystick, ya pasaron 50 ms de calma: rearmamos EXTI
 	if (esperando_soltar_rebote) {
 		esperando_soltar_rebote = false;
+		HAL_NVIC_EnableIRQ(EXTI15_10_IRQn);
 		return;
 	}
+	else{
+		HAL_NVIC_EnableIRQ(EXTI15_10_IRQn);
+	}
+	
 	
 	uint8_t gesto = Joystick_Read();
 	

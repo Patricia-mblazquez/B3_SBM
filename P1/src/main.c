@@ -37,6 +37,7 @@
 #include "lcd.h"
 #include "joystick.h"
 #include "pwm.h"
+#include "com.h"
 
 
 /**
@@ -123,14 +124,17 @@ int main(void)
 	
 	//Init_Th_I2C();
 	
-	Init_Thread_LCD();
-	Init_Thread_LCD_test();
+	//Init_Thread_LCD();
+	//Init_Thread_LCD_test();
 	
-	Joystick_Init();
-	Init_Thjoy_Test();
+	//Joystick_Init();
+	//Init_Thjoy_Test();
 	
-	Init_ThPWM();
-	Init_ThPWM_Prueba();
+	//Init_ThPWM();
+	//Init_ThPWM_Prueba();
+	
+	Init_Thcom();
+	Init_Thcom_Prueba();
 
   /* Start thread execution */
   osKernelStart();
