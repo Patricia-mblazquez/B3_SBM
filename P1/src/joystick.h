@@ -18,6 +18,5 @@ extern osMessageQueueId_t q_joy;
 
 /*----------------- FUNCIONES PÚBLICAS -----------------*/
 int Init_Thjoy(void);
-//int Init_Thjoy_Test(void); //Test para probar el funcionamiento
 
 #endif 
