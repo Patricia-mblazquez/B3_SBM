@@ -25,10 +25,11 @@ typedef struct {
 
 /*----------------- VARIABLES GLOBALES -----------------*/
 //Cola de mensajes entre hilos
-extern osMessageQueueId_t cola_PWM;
+extern osMessageQueueId_t q_PWM;
 
 /*----------------- FUNCIONES PÚBLICAS -----------------*/
 int Init_ThPWM(void);
-int Init_ThPWM_Prueba(void);          
+//int Init_ThPWM_Prueba(void); 
+         
 
 #endif /* PWM_H */

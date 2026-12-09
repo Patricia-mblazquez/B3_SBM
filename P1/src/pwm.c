@@ -15,32 +15,119 @@
 =                VARIABLES Y OBJETOS GLOBALES               =
 ==========================================================*/
 
+/*---- Hilos y colas ----*/
+static osThreadId_t tid_ThPWM;              
+osMessageQueueId_t q_PWM;
+static osThreadId_t tid_ThPWM_Test;  
+
+/*---- Inicialización del PWM ----*/
 static GPIO_InitTypeDef GPIO_InitStruct;
 static TIM_HandleTypeDef htim1;
-static TIM_OC_InitTypeDef TIM_Channel_InitStruct;
-
-static osThreadId_t tid_ThPWM;              
-osMessageQueueId_t cola_PWM;
-static osThreadId_t tid_ThPWM_Prueba;                   
+static TIM_OC_InitTypeDef TIM_Channel_InitStruct;                 
 
 
 /*==========================================================
 =                  DECLARACIÓN DE FUNCIONES                 =
 ==========================================================*/
 
+/*---- Hilos ----*/
+static void ThPWM (void *argument);
+static void ThPWM_Test (void *argument);
+
 // Inicialización del TIM1_CH1
 static void tim1_PWM_Init(void);
 
-// Hilo de PWM
-static void ThPWM(void *argument);            
-int Init_ThPWM(void);
-
-// Hilo de prueba
-static void ThPWM_Prueba(void *argument);    
-int Init_ThPWM_Prueba(void);
-
 // Control de PWM
 static void pwm_set_frecuencia(uint32_t freq_hz); // Cambiar el tono del bip
+
+
+/*==========================================================
+=                CREACIÓN DE COLA  E HILOS                 =
+==========================================================*/
+
+int Init_ThPWM (void) {
+	tim1_PWM_Init();
+	
+	// Crear la cola de mensajes
+	q_PWM = osMessageQueueNew(10, sizeof(mensaje_PWM), NULL);
+	if (q_PWM == NULL) {
+		return(-1);
+	}
+ 
+	// Crear el hilo principal del PWM
+	tid_ThPWM = osThreadNew(ThPWM, NULL, NULL);
+	if (tid_ThPWM == NULL) {
+		return(-1);
+	}
+	
+	// Crear el hilo de prueba del PWM
+	tid_ThPWM_Test = osThreadNew(ThPWM_Test, NULL, NULL);
+	if (tid_ThPWM_Test == NULL) {
+		return(-1);
+	}	
+ 
+	return(0);
+}
+ 
+static void ThPWM (void *argument) {
+	(void)argument;                          
+	mensaje_PWM mensaje;
+	
+	while (1) {
+		osMessageQueueGet(q_PWM, &mensaje, NULL, osWaitForever);
+		
+		switch (mensaje.bip) {
+			case BIP_CORTO_OK:
+				pwm_set_frecuencia(2000U);            // Tono agudo (2 kHz)
+				HAL_TIM_PWM_Start(&htim1, TIM_CHANNEL_1);
+				osDelay(BIP_DURACION_CORTA);
+				HAL_TIM_PWM_Stop(&htim1, TIM_CHANNEL_1);
+				break;
+				
+			case BIP_DOBLE_AVISO:
+				pwm_set_frecuencia(1500U);            // Tono medio (1.5 kHz), dos pitidos
+				HAL_TIM_PWM_Start(&htim1, TIM_CHANNEL_1);
+				osDelay(BIP_DURACION_CORTA);
+				HAL_TIM_PWM_Stop(&htim1, TIM_CHANNEL_1);
+				osDelay(80U);
+				HAL_TIM_PWM_Start(&htim1, TIM_CHANNEL_1);
+				osDelay(BIP_DURACION_CORTA);
+				HAL_TIM_PWM_Stop(&htim1, TIM_CHANNEL_1);
+				break;
+				
+			case BIP_ALARMA:
+				pwm_set_frecuencia(600U);             // Tono grave (600 Hz) y largo
+				HAL_TIM_PWM_Start(&htim1, TIM_CHANNEL_1);
+				osDelay(BIP_DURACION_LARGA);
+				HAL_TIM_PWM_Stop(&htim1, TIM_CHANNEL_1);
+				break;
+				
+			default:                                // Si se envía otro valor, hace el bip estándar de 1 kHz
+				pwm_set_frecuencia(1000U);
+				HAL_TIM_PWM_Start(&htim1, TIM_CHANNEL_1);
+				osDelay(BIP_DURACION_CORTA);
+				HAL_TIM_PWM_Stop(&htim1, TIM_CHANNEL_1);
+				break;
+		}
+	}
+}
+
+static void ThPWM_Test (void *argument) {
+	(void)argument;                           
+	mensaje_PWM mensaje_prueba;
+	uint8_t tipo = BIP_CORTO_OK;              
+	
+	while (1) {
+		osDelay(3000);
+		mensaje_prueba.bip = tipo;             
+		osMessageQueuePut(q_PWM, &mensaje_prueba, 0, 0);
+		
+		tipo++;
+		if (tipo > BIP_ALARMA) {
+			tipo = BIP_CORTO_OK;
+		}
+	}
+}
 
 
 /*==========================================================
@@ -88,71 +175,6 @@ static void tim1_PWM_Init(void){
 	HAL_TIM_PWM_ConfigChannel(&htim1, &TIM_Channel_InitStruct, TIM_CHANNEL_1);
 }
 
-
-/*==========================================================
-=                      THREAD DEL PWM                       =
-==========================================================*/
-
-int Init_ThPWM (void) {
-	tim1_PWM_Init();
-	
-	cola_PWM = osMessageQueueNew(10, sizeof(mensaje_PWM), NULL);
-	if (cola_PWM == NULL) {
-		return(-1);
-	}
- 
-	tid_ThPWM = osThreadNew(ThPWM, NULL, NULL);
-	if (tid_ThPWM == NULL) {
-		return(-1);
-	}
- 
-	return(0);
-}
- 
-static void ThPWM (void *argument) {
-	(void)argument;                          
-	mensaje_PWM mensaje;
-	
-	while (1) {
-		osMessageQueueGet(cola_PWM, &mensaje, NULL, osWaitForever);
-		
-		switch (mensaje.bip) {
-			case BIP_CORTO_OK:
-				pwm_set_frecuencia(2000U);            // Tono agudo (2 kHz)
-				HAL_TIM_PWM_Start(&htim1, TIM_CHANNEL_1);
-				osDelay(BIP_DURACION_CORTA);
-				HAL_TIM_PWM_Stop(&htim1, TIM_CHANNEL_1);
-				break;
-				
-			case BIP_DOBLE_AVISO:
-				pwm_set_frecuencia(1500U);            // Tono medio (1.5 kHz), dos pitidos
-				HAL_TIM_PWM_Start(&htim1, TIM_CHANNEL_1);
-				osDelay(BIP_DURACION_CORTA);
-				HAL_TIM_PWM_Stop(&htim1, TIM_CHANNEL_1);
-				osDelay(80U);
-				HAL_TIM_PWM_Start(&htim1, TIM_CHANNEL_1);
-				osDelay(BIP_DURACION_CORTA);
-				HAL_TIM_PWM_Stop(&htim1, TIM_CHANNEL_1);
-				break;
-				
-			case BIP_ALARMA:
-				pwm_set_frecuencia(600U);             // Tono grave (600 Hz) y largo
-				HAL_TIM_PWM_Start(&htim1, TIM_CHANNEL_1);
-				osDelay(BIP_DURACION_LARGA);
-				HAL_TIM_PWM_Stop(&htim1, TIM_CHANNEL_1);
-				break;
-				
-			default:                                // Si se envía otro valor, hace el bip estándar de 1 kHz
-				pwm_set_frecuencia(1000U);
-				HAL_TIM_PWM_Start(&htim1, TIM_CHANNEL_1);
-				osDelay(BIP_DURACION_CORTA);
-				HAL_TIM_PWM_Stop(&htim1, TIM_CHANNEL_1);
-				break;
-		}
-	}
-}
-
-
 /*==========================================================
 =                      CONTROL DE PWM                       =
 ==========================================================*/
@@ -164,35 +186,6 @@ static void pwm_set_frecuencia(uint32_t freq_hz) {
 	__HAL_TIM_SET_AUTORELOAD(&htim1, nuevo_periodo);
 	__HAL_TIM_SET_COMPARE(&htim1, TIM_CHANNEL_1, (nuevo_periodo + 1U) / 2U);
 	__HAL_TIM_SET_COUNTER(&htim1, 0U);
-}
-
-/*==========================================================
-=                    THREAD DE PRUEBA                       =
-==========================================================*/
-
-int Init_ThPWM_Prueba (void) {
-	tid_ThPWM_Prueba = osThreadNew(ThPWM_Prueba, NULL, NULL);
-	if (tid_ThPWM_Prueba == NULL) {
-		return(-1);
-	}	
-	return(0);
-}
-
-static void ThPWM_Prueba (void *argument) {
-	(void)argument;                           
-	mensaje_PWM mensaje_prueba;
-	uint8_t tipo = BIP_CORTO_OK;              
-	
-	while (1) {
-		osDelay(3000);
-		mensaje_prueba.bip = tipo;             
-		osMessageQueuePut(cola_PWM, &mensaje_prueba, 0, 0);
-		
-		tipo++;
-		if (tipo > BIP_ALARMA) {
-			tipo = BIP_CORTO_OK;
-		}
-	}
 }
 
 

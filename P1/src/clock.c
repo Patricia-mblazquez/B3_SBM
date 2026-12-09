@@ -26,9 +26,10 @@ volatile uint32_t horas;
 =                  DECLARACIÓN DE FUNCIONES                 =
 ==========================================================*/
 
-int Init_Thclock (void);
-void Thclock (void *argument);
+/*---- Hilo ----*/
+static void Thclock (void *argument);
  
+/*---- Timer ----*/
 int Init_Timerclock (void);
 static void Timerclock_Callback (void const *arg);
  
@@ -49,7 +50,7 @@ int Init_Thclock (void) {
   return(0);
 }
  
-void Thclock (void *argument) {
+static void Thclock (void *argument) {
 	(void)argument;
 	
 	segundos = 0;
@@ -73,6 +74,9 @@ int Init_Timerclock (void) {
   param = 1;
   timerclock = osTimerNew((osTimerFunc_t)&Timerclock_Callback, osTimerPeriodic, &param, NULL);
   
+	if (timerclock == NULL) {
+    return -1;
+  }
   return 0;
 }
 

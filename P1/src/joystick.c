@@ -10,254 +10,266 @@
 #include "joystick.h"
 
 /*==========================================================
-=                  DECLARACIÓN DE FUNCIONES                 =
+=                           MACROS                          =
 ==========================================================*/
+// Puertos y pines del joystick
+#define PORT_UP			GPIOB			
+#define PIN_UP			GPIO_PIN_10
 
-int Joystick_Init(void);
+#define PORT_RIGHT 	GPIOB
+#define PIN_RIGHT		GPIO_PIN_11
 
-static void Init_joy(void);                   //static (uso interno)
-static uint8_t Joystick_Read(void);           //static (uso interno)
-void EXTI15_10_IRQHandler(void);
-void HAL_GPIO_EXTI_Callback(uint16_t GPIO_Pin); // Callback HAL obligatorio para despertar el hilo
+#define PORT_DOWN		GPIOE
+#define PIN_DOWN		GPIO_PIN_12
 
-static int Init_MsgQueue_joystick(void);     
-static int Init_Thjoy(void);                 
-static void Thjoy(void *argument);      
+#define PORT_LEFT		GPIOE
+#define PIN_LEFT		GPIO_PIN_14
 
-static void Timerjoy_Callback(void const *arg);
-static int Init_Timerjoy(void);
+#define PORT_CENTER	GPIOE
+#define PIN_CENTER	GPIO_PIN_15
 
-static void Timerlargo_Callback(void const *arg);
-static int Init_Timerlargo(void);
+#define PINS_JOYSTICK (PIN_UP | PIN_RIGHT | PIN_DOWN | PIN_LEFT | PIN_CENTER)
 
-// Hilo opcional de prueba para depurar el módulo aislado
-int Init_Thjoy_Test(void);
-static void Thjoy_Test(void *argument);
+// Gestos
+#define UP    	1
+#define RIGHT 	2
+#define DOWN  	3
+#define LEFT  	4
+#define CENTER 	5
 
+// Flag usados
+#define FLAG_EXTI    			0x01
+#define FLAG_REBOTE	0x02
+#define FLAG_LARGO	0x04
+
+// Márgenes de tiempo
+#define T_LARGA_MS        1000U  // 1 segundo (en ms)
+#define T_REBOTE_MS       50U    // 50 ms antirrebote
 
 /*==========================================================
 =                VARIABLES Y OBJETOS GLOBALES               =
 ==========================================================*/
 
-static bool joystick_inicializado = false;
-static bool esperando_soltar_rebote = false;  //Controla el antirrebote de 50 ms al soltar el botón
-static uint8_t gesto_actual = 0;
-static uint32_t tiempo_pulsado_ms = 0;        
+/*---- Hilos y colas ----*/
+osThreadId_t tid_Thjoy;                
+static osThreadId_t tid_Thjoy_Test;
+osMessageQueueId_t q_joy;
 
-// Variables Thread
-static osThreadId_t tid_Thjoy;                
-static osThreadId_t tid_Thjoy_Test;           
+/*---- Timers ----*/
+static osTimerId_t tim_joy;                  
+static osTimerId_t tim_long; 
 
-// Variables Timer
-static osTimerId_t timerjoy;                  
-static osTimerId_t timerlargo;                
-
-osMessageQueueId_t cola_joystick;
+/*---- Control del pulso ----*/
+static bool pulsado = false; //Hay una pulsación en curso
+static bool larga_notificada = false;
+static uint8_t valor_joystick_actual = 0;
+  
+/* Variable para ver en la ventana Watch de Keil */
+volatile mensaje_joystick debug_joy_rx;
 
 /*==========================================================
-=                  INICIALIZACIÓN MÓDULO                    =
+=                  DECLARACIÓN DE FUNCIONES                 =
 ==========================================================*/
 
-int Joystick_Init(void){
+/*---- Hilos ----*/
+static void Thjoy(void *argument); 
+static void Thjoy_Test(void *argument);
+
+/*---- Inicializacion Joystick ----*/
+static void Init_joy(void);
+static uint8_t Joystick_Read(void);
+
+/*---- Interrupciones externas del Joystick ----*/
+void EXTI15_10_IRQHandler(void);
+void HAL_GPIO_EXTI_Callback(uint16_t GPIO_Pin);
+
+/*---- Timers ----*/
+static void Tim_Joy_Callback (void const *arg);
+static void Tim_Long_Callback (void const *arg);
+
+/*==========================================================
+=            CREACIÓN DE COLA, TIMERS E HILOS           =
+==========================================================*/
+
+/******** Thread de Joystick ********/
+int Init_Thjoy(void){
 	
-	Init_joy();
+	// Crear la cola de mensajes
+	q_joy = osMessageQueueNew(10, sizeof(mensaje_joystick), NULL);
+	if (q_joy == NULL) {
+		return (-1);
+	}
 	
-	if (Init_MsgQueue_joystick() != 0) return -1;
-	if (Init_Thjoy() != 0) return -1;
+	// Crear el Timer de antirebote
+	tim_joy = osTimerNew((osTimerFunc_t)&Tim_Joy_Callback, osTimerOnce, NULL, NULL);
+	if (tim_joy == NULL) {
+    return -1;
+  }
 	
-	Init_Timerjoy();
-	Init_Timerlargo();
+	// Crear el Timer de pulsación larga
+	tim_long = osTimerNew((osTimerFunc_t)&Tim_Long_Callback, osTimerOnce, NULL, NULL);
+	if (tim_long == NULL) {
+    return -1;
+  }
+	
+	// Crear el hilo principal del joystick
+	tid_Thjoy = osThreadNew(Thjoy, NULL, NULL);
+	if (tid_Thjoy == NULL) {
+		return(-1);
+	}
+	
+	// Crear el hilo de test del joystick
+	tid_Thjoy_Test = osThreadNew(Thjoy_Test, NULL, NULL);
+	if (tid_Thjoy_Test == NULL) {
+		return(-1);
+	}
 	
 	return 0;
 }
+
+static void Thjoy (void *argument) {
+	(void)argument;
+	
+	Init_joy();
+	
+	uint32_t flags;
+	uint8_t valor_joystick;
+	mensaje_joystick msg;
+	
+	while (1) {
+		flags = osThreadFlagsWait(FLAG_EXTI |FLAG_REBOTE | FLAG_LARGO, osFlagsWaitAny, osWaitForever);
+		
+		/* NUEVA INTERRUPCIÓN */
+		if(flags & FLAG_EXTI){ 	
+			osTimerStart(tim_joy, T_REBOTE_MS);
+		}
+		
+		/* ESTADO ESTABLE TRAS REBOTES: ver si se ha soltado o pulsado */
+		if(flags & FLAG_REBOTE){
+			valor_joystick = Joystick_Read();
+			
+			if(!pulsado){
+				// Inicio de pulsación
+				if(valor_joystick != 0){
+					pulsado = true;
+					larga_notificada = false;
+					valor_joystick_actual = valor_joystick;
+	
+					osTimerStop(tim_long);
+					osTimerStart(tim_long, T_LARGA_MS);
+				}
+			} else{
+				// Pulsación en curso: se ha soltado?
+				if (valor_joystick != valor_joystick_actual) {
+					osTimerStop(tim_long);
+					if(!larga_notificada){
+						msg.gesto = valor_joystick_actual;
+						msg.es_larga = false;
+						osMessageQueuePut(q_joy, &msg, 0, 0);
+						
+					}
+					
+					pulsado = false;
+					larga_notificada = false;
+					valor_joystick_actual = 0;
+				}
+			}
+		}
+		
+		/* VENCIÓ EL TIEMPO DE PULSACIÓN LARGA */
+		if(flags & FLAG_LARGO){
+			if (pulsado && !larga_notificada){
+				larga_notificada = true;
+				msg.gesto = valor_joystick_actual;
+				msg.es_larga = true;
+				osMessageQueuePut(q_joy, &msg, 0, 0);
+						
+			}
+		}    
+	}
+}
+
+/******** Thread de Test ********/
+static void Thjoy_Test(void *argument) {
+	(void)argument;
+	mensaje_joystick rx;
+	
+	while (1) {
+		if (osMessageQueueGet(q_joy, &rx, NULL, osWaitForever) == osOK) {
+			debug_joy_rx = rx;
+		}
+	}
+}
+
+/*==========================================================
+=                INICIALIZACIÓN JOYSTICK                   =
+==========================================================*/
 
 static void Init_joy(void){
 	GPIO_InitTypeDef GPIO_InitStruct = {0};   
 	
-	if (!joystick_inicializado){
-		__HAL_RCC_GPIOB_CLK_ENABLE();
-		__HAL_RCC_GPIOE_CLK_ENABLE();
-		
-		GPIO_InitStruct.Mode = GPIO_MODE_IT_RISING;
-		GPIO_InitStruct.Pull = GPIO_PULLDOWN;	
-		
-		// [MODIFICADO] Agrupados los pines de GPIOB (PB10 Arriba, PB11 Derecha) en una sola llamada
-		GPIO_InitStruct.Pin = JOY_PIN_ARRIBA | JOY_PIN_DERECHA;
-		HAL_GPIO_Init(GPIOB, &GPIO_InitStruct);
-		
-		// [MODIFICADO] Agrupados los pines de GPIOE (PE12 Abajo, PE14 Izq, PE15 Centro) en una sola llamada
-		GPIO_InitStruct.Pin = JOY_PIN_ABAJO | JOY_PIN_IZQ | JOY_PIN_CENTRO;
-		HAL_GPIO_Init(GPIOE, &GPIO_InitStruct);
-		
-		//Reactivar_EXTI_Limpio();                  // [NUEVO] Limpia flags previos antes de habilitar NVIC
-		HAL_NVIC_SetPriority(EXTI15_10_IRQn, 5, 0);
-		HAL_NVIC_EnableIRQ(EXTI15_10_IRQn);
-		
-		joystick_inicializado = true;
-	}
+	__HAL_RCC_GPIOB_CLK_ENABLE();
+	__HAL_RCC_GPIOE_CLK_ENABLE();
+	
+	GPIO_InitStruct.Mode = GPIO_MODE_IT_RISING_FALLING;
+	GPIO_InitStruct.Pull = GPIO_PULLDOWN;	
+	
+	GPIO_InitStruct.Pin = PIN_UP | PIN_RIGHT;
+	HAL_GPIO_Init(GPIOB, &GPIO_InitStruct);
+	
+	GPIO_InitStruct.Pin = PIN_DOWN | PIN_LEFT | PIN_CENTER;
+	HAL_GPIO_Init(GPIOE, &GPIO_InitStruct);
+	
+	HAL_NVIC_SetPriority(EXTI15_10_IRQn, 5, 0);
+	HAL_NVIC_EnableIRQ(EXTI15_10_IRQn);
+	
 }
 
+/******** LECTURA DEL JOYSTICK ********/
 static uint8_t Joystick_Read(void){
-	if(HAL_GPIO_ReadPin(JOY_PORT_ARRIBA, JOY_PIN_ARRIBA)   == GPIO_PIN_SET) return JOY_GESTO_ARRIBA;
-	if(HAL_GPIO_ReadPin(JOY_PORT_DERECHA, JOY_PIN_DERECHA) == GPIO_PIN_SET) return JOY_GESTO_DERECHA;
-	if(HAL_GPIO_ReadPin(JOY_PORT_ABAJO, JOY_PIN_ABAJO)     == GPIO_PIN_SET) return JOY_GESTO_ABAJO;
-	if(HAL_GPIO_ReadPin(JOY_PORT_IZQ, JOY_PIN_IZQ)         == GPIO_PIN_SET) return JOY_GESTO_IZQ;
-	if(HAL_GPIO_ReadPin(JOY_PORT_CENTRO, JOY_PIN_CENTRO)   == GPIO_PIN_SET) return JOY_GESTO_CENTRO;
+	if(HAL_GPIO_ReadPin(PORT_UP, 		PIN_UP)  		== GPIO_PIN_SET) return UP;
+	if(HAL_GPIO_ReadPin(PORT_RIGHT, PIN_RIGHT)	== GPIO_PIN_SET) return RIGHT;
+	if(HAL_GPIO_ReadPin(PORT_DOWN, 	PIN_DOWN)		== GPIO_PIN_SET) return DOWN;
+	if(HAL_GPIO_ReadPin(PORT_LEFT, 	PIN_LEFT)		== GPIO_PIN_SET) return LEFT;
+	if(HAL_GPIO_ReadPin(PORT_CENTER,PIN_CENTER)	== GPIO_PIN_SET) return CENTER;
 	
 	return 0;
 }
-
 
 /*==========================================================
 =              INTERRUPCIONES EXTERNAS (EXTI)               =
 ==========================================================*/
 
 void EXTI15_10_IRQHandler(void){
-	HAL_GPIO_EXTI_IRQHandler(JOY_PIN_ARRIBA);
-	HAL_GPIO_EXTI_IRQHandler(JOY_PIN_DERECHA);
-	HAL_GPIO_EXTI_IRQHandler(JOY_PIN_ABAJO);
-	HAL_GPIO_EXTI_IRQHandler(JOY_PIN_IZQ);
-	HAL_GPIO_EXTI_IRQHandler(JOY_PIN_CENTRO);
+	HAL_GPIO_EXTI_IRQHandler(PIN_UP);
+	HAL_GPIO_EXTI_IRQHandler(PIN_RIGHT);
+	HAL_GPIO_EXTI_IRQHandler(PIN_DOWN);
+	HAL_GPIO_EXTI_IRQHandler(PIN_LEFT);
+	HAL_GPIO_EXTI_IRQHandler(PIN_CENTER);
 }
-
-// EXTI15_10_IRQHandler avisa al hilo Thjoy
 void HAL_GPIO_EXTI_Callback(uint16_t GPIO_Pin){
-	if ((tid_Thjoy != NULL) &&
-	    (GPIO_Pin == JOY_PIN_ARRIBA || GPIO_Pin == JOY_PIN_DERECHA ||
-	     GPIO_Pin == JOY_PIN_ABAJO  || GPIO_Pin == JOY_PIN_IZQ     ||
-	     GPIO_Pin == JOY_PIN_CENTRO)) {
-		
-		HAL_NVIC_DisableIRQ(EXTI15_10_IRQn); // Desactiva EXTI mientras dura el rebote
-		osThreadFlagsSet(tid_Thjoy, JOY_FLAG_EXTI);
-	}
-}
 
-
-/*==========================================================
-=                    THREAD DEL JOYSTICK                    =
-==========================================================*/
-
-static int Init_MsgQueue_joystick (void) {
-	cola_joystick = osMessageQueueNew(10, sizeof(mensaje_joystick), NULL);
-	if (cola_joystick == NULL) {
-		return (-1);
-	}
-	return(0);
-}
-
-static int Init_Thjoy (void) {
-	tid_Thjoy = osThreadNew(Thjoy, NULL, NULL);
-	if (tid_Thjoy == NULL) {
-		return(-1);
-	}
-	return(0);
-}
- 
-static void Thjoy (void *argument) {
-	(void)argument;
+	if ((tid_Thjoy != NULL) && (GPIO_Pin & PINS_JOYSTICK)){
+		osThreadFlagsSet(tid_Thjoy, FLAG_EXTI);
+  }
 	
-	while (1) {
-		osThreadFlagsWait(JOY_FLAG_EXTI, osFlagsWaitAny, osWaitForever);
-		esperando_soltar_rebote = false;          // Pulsación nueva
-		osTimerStop(timerjoy);
-		osTimerStart(timerjoy, TIEMPO_REBOTE);    
-	}
 }
 
-
 /*==========================================================
-=                    TIMER DEL JOYSTICK                    =
+=                    TIMERS DEL JOYSTICK                    =
 ==========================================================*/
 
 // --- Timer para eliminar el ruido (al pulsar y al soltar) --- //
-static void Timerjoy_Callback (void const *arg) {
+static void Tim_Joy_Callback (void const *arg) {
 	(void)arg;
 	
-	// [NUEVO] Si venimos de soltar el joystick, ya pasaron 50 ms de calma: rearmamos EXTI
-	if (esperando_soltar_rebote) {
-		esperando_soltar_rebote = false;
-		HAL_NVIC_EnableIRQ(EXTI15_10_IRQn);
-		return;
-	}
-	else{
-		HAL_NVIC_EnableIRQ(EXTI15_10_IRQn);
-	}
-	
-	
-	uint8_t gesto = Joystick_Read();
-	
-	if(gesto != 0){
-		gesto_actual = gesto;
-		tiempo_pulsado_ms = TIEMPO_REBOTE;        // Lleva 50 ms pulsado
-		osTimerStop(timerlargo);
-		osTimerStart(timerlargo, TIEMPO_REBOTE);  //Arranca muestreo cada 50 ms
-	}
-}
- 
-static int Init_Timerjoy (void) {
-	timerjoy = osTimerNew((osTimerFunc_t)&Timerjoy_Callback, osTimerOnce, NULL, NULL);
-	return 0;
+	osThreadFlagsSet(tid_Thjoy, FLAG_REBOTE);
 }
 
 // --- Timer para distinguir pulsación CORTA (<1000 ms) vs LARGA (>=1000 ms) --- //
-static void Timerlargo_Callback (void const *arg) {
+static void Tim_Long_Callback (void const *arg) {
 	(void)arg;
 	
-	mensaje_joystick msg;
-	uint8_t gesto = Joystick_Read();            //Comprueba si el usuario sigue manteniendo el botón
-	
-	if (gesto == gesto_actual) {
-		//Sigue pulsado: sumamos 50 ms y comprobamos si llega a 1000 ms
-		tiempo_pulsado_ms += TIEMPO_REBOTE;
-		
-		if (tiempo_pulsado_ms >= UMBRAL_LARGA) {
-			osTimerStop(timerlargo);
-			msg.gesto = gesto_actual;
-			msg.es_larga = true;                    //Rellena el campo es_larga a TRUE (pulsación larga)
-			osMessageQueuePut(cola_joystick, &msg, 0, 0);
-			
-			gesto_actual = 0;
-			esperando_soltar_rebote = true;         //Espera 50 ms de antirrebote al soltar
-			osTimerStart(timerjoy, TIEMPO_REBOTE);
-		}
-	} else {
-		// Se soltó antes de llegar a 1000 ms -> es pulsación CORTA
-		osTimerStop(timerlargo);
-		msg.gesto = gesto_actual;
-		msg.es_larga = false;
-		osMessageQueuePut(cola_joystick, &msg, 0, 0);
-		
-		gesto_actual = 0;
-		esperando_soltar_rebote = true;           
-		osTimerStart(timerjoy, TIEMPO_REBOTE);
-	}
+	osThreadFlagsSet(tid_Thjoy, FLAG_LARGO);
 }
 
-static int Init_Timerlargo (void) {
-	//osTimerPeriodic para medir cada 50 ms si sigue pulsado
-	timerlargo = osTimerNew((osTimerFunc_t)&Timerlargo_Callback, osTimerPeriodic, NULL, NULL);
-	return 0;
-}
-
-
-/*==========================================================
-=               HILO DE TEST (OPCIONAL)                     =
-==========================================================*/
-
-volatile mensaje_joystick debug_joy_rx;
-
-int Init_Thjoy_Test(void) {
-	tid_Thjoy_Test = osThreadNew(Thjoy_Test, NULL, NULL);
-	return (tid_Thjoy_Test != NULL) ? 0 : -1;
-}
-
-static void Thjoy_Test(void *argument) {
-	(void)argument;
-	mensaje_joystick rx;
-	
-	while (1) {
-		if (osMessageQueueGet(cola_joystick, &rx, NULL, osWaitForever) == osOK) {
-			debug_joy_rx = rx;
-		}
-	}
-}

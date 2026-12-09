@@ -4,7 +4,7 @@
 
 #include "cmsis_os2.h"
 
-/*----------------- Declaraciones globales -----------------*/
+/*----------------- VARIABLES GLOBALES -----------------*/
 
 extern osThreadId_t tid_Thclock;                        // thread id
 
@@ -12,9 +12,8 @@ extern volatile uint32_t segundos;
 extern volatile uint32_t minutos;
 extern volatile uint32_t horas;
 
-/*----------------- Funciones -----------------*/
+/*----------------- FUNCIONES PÚBLICAS -----------------*/
 
 int Init_Thclock (void);
-void Thclock (void *argument);
 
 #endif

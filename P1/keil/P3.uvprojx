@@ -385,11 +385,6 @@
           <GroupName>Source Group 1</GroupName>
           <Files>
             <File>
-              <FileName>i2c_bus.h</FileName>
-              <FileType>5</FileType>
-              <FilePath>..\src\i2c_bus.h</FilePath>
-            </File>
-            <File>
               <FileName>stm32f4xx_it.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\src\stm32f4xx_it.c</FilePath>
@@ -405,29 +400,9 @@
               <FilePath>..\src\main.c</FilePath>
             </File>
             <File>
-              <FileName>lcd.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>..\src\lcd.c</FilePath>
-            </File>
-            <File>
-              <FileName>lcd.h</FileName>
-              <FileType>5</FileType>
-              <FilePath>..\src\lcd.h</FilePath>
-            </File>
-            <File>
-              <FileName>Arial12x12.h</FileName>
-              <FileType>5</FileType>
-              <FilePath>..\src\Arial12x12.h</FilePath>
-            </File>
-            <File>
               <FileName>joystick.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\src\joystick.c</FilePath>
-            </File>
-            <File>
-              <FileName>joystick.h</FileName>
-              <FileType>5</FileType>
-              <FilePath>..\src\joystick.h</FilePath>
             </File>
             <File>
               <FileName>clock.c</FileName>
@@ -435,19 +410,9 @@
               <FilePath>..\src\clock.c</FilePath>
             </File>
             <File>
-              <FileName>clock.h</FileName>
-              <FileType>5</FileType>
-              <FilePath>..\src\clock.h</FilePath>
-            </File>
-            <File>
               <FileName>pwm.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\src\pwm.c</FilePath>
-            </File>
-            <File>
-              <FileName>pwm.h</FileName>
-              <FileType>5</FileType>
-              <FilePath>..\src\pwm.h</FilePath>
             </File>
             <File>
               <FileName>com.c</FileName>
@@ -455,9 +420,9 @@
               <FilePath>..\src\com.c</FilePath>
             </File>
             <File>
-              <FileName>com.h</FileName>
-              <FileType>5</FileType>
-              <FilePath>..\src\com.h</FilePath>
+              <FileName>lcd.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\src\lcd.c</FilePath>
             </File>
           </Files>
         </Group>

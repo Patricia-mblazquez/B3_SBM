@@ -1,19 +1,17 @@
-/* ** Fichero mod_LCD.h ** */
 #ifndef MOD_LCD_H
 #define MOD_LCD_H
 
-#include <stdint.h>
-#include "cmsis_os2.h"
+#include "stm32f4xx_hal.h"
 
-// Estructura del mensaje
-typedef struct {
-    uint8_t Buf[40];
-    uint8_t linea;
-} MSGQUEUE_LCD_t;
+/******** ESTRUCTURAS DE DATOS DEL LCD ********/
 
-extern osMessageQueueId_t mid_LCD;
+typedef struct{
+	uint8_t Buf[40];
+	uint8_t linea;
+}MSGQUEUE_LCD_t;
 
-int Init_Thread_LCD (void);
-int Init_Thread_LCD_test (void);
+/******** DECLARACIÓN DE FUNCIONES ********/
+int Init_Th_LCD (void);
+
 
 #endif

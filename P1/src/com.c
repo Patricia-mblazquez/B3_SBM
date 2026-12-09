@@ -14,26 +14,78 @@
 =                VARIABLES Y OBJETOS GLOBALES               =
 ==========================================================*/
 
+/*---- Hilos y colas ----*/
 osThreadId_t tid_Thcom;                       
-osMessageQueueId_t cola_COM;
-osThreadId_t tid_Thcom_Prueba;
+osMessageQueueId_t q_COM;
+osThreadId_t tid_Thcom_Test;
 
+/*---- Inicialización del UART ----*/
 static UART_HandleTypeDef huart3;
 
 /*==========================================================
 =                  DECLARACIÓN DE FUNCIONES                 =
 ==========================================================*/
 
-// Hilo de COM-PC
-int Init_Thcom (void);
+/*---- Hilos ----*/
 void Thcom (void *argument);                  
+void Thcom_Test (void *argument);
 
-// Hilo de prueba
-int Init_Thcom_Prueba (void);
-void Thcom_Prueba (void *argument);
-
-// Inicialización UART
+/*---- Inicialización del UART ----*/
 void UART_Init(void);
+
+/*==========================================================
+=                  CREACIÓN DE COLA E HILOS                =
+==========================================================*/
+
+/******** Thread de COM-PC ********/
+int Init_Thcom (void) {
+	
+	UART_Init();
+ 
+	// Crear la cola de mensajes
+	q_COM = osMessageQueueNew(10, sizeof(char[64]), NULL);
+	if (q_COM == NULL) {
+    return(-1);
+  }
+	
+	// Crear el hilo principal del COM-PC
+  tid_Thcom = osThreadNew(Thcom, NULL, NULL);
+  if (tid_Thcom == NULL) {
+    return(-1);
+  }
+	
+	// Crear el hilo de prueba del COM-PC
+	tid_Thcom_Test = osThreadNew(Thcom_Test, NULL, NULL);
+  if (tid_Thcom_Test == NULL) {
+    return(-1);
+  }
+	
+  return(0);
+}
+ 
+void Thcom (void *argument) {
+	(void)argument;
+	
+	char mensaje[64];
+	
+  while (1) {
+    osMessageQueueGet(q_COM, mensaje, NULL, osWaitForever);
+		
+		HAL_UART_Transmit(&huart3, (uint8_t*)mensaje, strlen(mensaje), HAL_MAX_DELAY);
+		
+  }
+}
+ 
+void Thcom_Test (void *argument) {
+	(void)argument;
+ 
+	char mensaje[]= "Mensaje de prueba\r\n";
+	
+  while (1) {
+    osMessageQueuePut(q_COM, mensaje, 0, 0);
+		osDelay(1000);
+  }
+}
 
 
 /*==========================================================
@@ -62,60 +114,5 @@ void UART_Init(void){
 	huart3.Init.Mode = UART_MODE_TX_RX;
 	
 	HAL_UART_Init(&huart3);
-}
-
-
-/*==========================================================
-=                       THREAD DE COM-PC                      =
-==========================================================*/
-
-int Init_Thcom (void) {
- 
-	cola_COM = osMessageQueueNew(10, sizeof(char[64]), NULL);
-	
-  tid_Thcom = osThreadNew(Thcom, NULL, NULL);
-  if (tid_Thcom == NULL) {
-    return(-1);
-  }
-	
-  return(0);
-}
- 
-void Thcom (void *argument) {
-	(void)argument;
-	
-	char mensaje[64];
-	
-  while (1) {
-    osMessageQueueGet(cola_COM, mensaje, NULL, osWaitForever);
-		
-		HAL_UART_Transmit(&huart3, (uint8_t*)mensaje, strlen(mensaje), HAL_MAX_DELAY);
-		
-  }
-}
-
-/*==========================================================
-=                       THREAD DE PRUEBA                      =
-==========================================================*/
-
-int Init_Thcom_Prueba (void) {
- 
-  tid_Thcom_Prueba = osThreadNew(Thcom_Prueba, NULL, NULL);
-  if (tid_Thcom_Prueba == NULL) {
-    return(-1);
-  }
-	
-  return(0);
-}
- 
-void Thcom_Prueba (void *argument) {
-	(void)argument;
- 
-	char mensaje[]= "Mensaje de prueba\r\n";
-	
-  while (1) {
-    osMessageQueuePut(cola_COM, mensaje, 0, 0);
-		osDelay(1000);
-  }
 }
 
