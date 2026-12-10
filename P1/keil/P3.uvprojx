@@ -424,6 +424,11 @@
               <FileType>1</FileType>
               <FilePath>..\src\lcd.c</FilePath>
             </File>
+            <File>
+              <FileName>rgb.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\src\rgb.c</FilePath>
+            </File>
           </Files>
         </Group>
         <Group>

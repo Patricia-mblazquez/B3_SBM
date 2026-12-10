@@ -4,7 +4,6 @@
 /*----------------- INCLUDES NECESARIOS -----------------*/
 
 #include "cmsis_os2.h"
-#include "stm32f4xx_hal.h"
 
 /*----------------- VARIABLES GLOBALES -----------------*/
 

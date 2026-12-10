@@ -49,7 +49,7 @@ int Init_ThPWM (void) {
 	tim1_PWM_Init();
 	
 	// Crear la cola de mensajes
-	q_PWM = osMessageQueueNew(10, sizeof(mensaje_PWM), NULL);
+	q_PWM = osMessageQueueNew(2, sizeof(mensaje_PWM), NULL);
 	if (q_PWM == NULL) {
 		return(-1);
 	}

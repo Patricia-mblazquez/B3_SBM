@@ -39,6 +39,7 @@
 #include "lcd.h"
 #include "pwm.h"
 #include "com.h"
+#include "rgb.h"
 
 
 /**
@@ -123,12 +124,14 @@ int main(void)
   /* Create thread functions that start executing, 
   Example: osThreadNew(app_main, NULL, NULL); */
 	
+	Init_ThRGB();
 	Init_Thclock();
 	Init_Th_I2C();
 	Init_Thjoy();
-	Init_Th_LCD();
+	//Init_Th_LCD();
 	Init_ThPWM();
 	Init_Thcom();
+	
 
   /* Start thread execution */
   osKernelStart();

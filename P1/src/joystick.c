@@ -95,7 +95,7 @@ static void Tim_Long_Callback (void const *arg);
 int Init_Thjoy(void){
 	
 	// Crear la cola de mensajes
-	q_joy = osMessageQueueNew(10, sizeof(mensaje_joystick), NULL);
+	q_joy = osMessageQueueNew(3, sizeof(mensaje_joystick), NULL);
 	if (q_joy == NULL) {
 		return (-1);
 	}

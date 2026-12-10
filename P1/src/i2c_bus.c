@@ -76,8 +76,8 @@ float test_curr = 0.0f;
 int Init_Th_I2C (void) {
  
 	// Crear las colas de mensajes de entrada y salida
-	q_I2C_in = osMessageQueueNew(10, sizeof(I2C_MsgIn_t), NULL);
-	q_I2C_out = osMessageQueueNew(10, sizeof(I2C_MsgOut_t), NULL);
+	q_I2C_in = osMessageQueueNew(8, sizeof(I2C_MsgIn_t), NULL);
+	q_I2C_out = osMessageQueueNew(8, sizeof(I2C_MsgOut_t), NULL);
 	if (q_I2C_out == NULL || q_I2C_in == NULL) {
     return(-1);
   }
