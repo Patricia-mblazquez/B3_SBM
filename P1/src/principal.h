@@ -8,8 +8,8 @@
 * Fecha: Diciembre 2026
 ***********************************************************/
 
-#ifndef __PRINCIPAL_H
-#define __PRINCIPAL_H
+#ifndef PRINCIPAL_H
+#define PRINCIPAL_H
 
 /*==========================================================
 =                   INCLUDES NECESARIOS                     =
@@ -63,3 +63,5 @@ typedef struct {
   char BufCircular[80];
   int length;
 } medida_t;
+
+#endif

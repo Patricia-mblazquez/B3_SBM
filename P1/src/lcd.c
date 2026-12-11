@@ -36,7 +36,7 @@
 /**** Creación de los Thread y Colas ****/
 osThreadId_t tid_Th_LCD;  
 osThreadId_t tid_Th_LCD_test; 
-static osMessageQueueId_t q_lcd;
+osMessageQueueId_t q_lcd;
 
 /**** Inicialización del SPI ****/
 extern ARM_DRIVER_SPI Driver_SPI1;

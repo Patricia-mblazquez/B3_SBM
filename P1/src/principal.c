@@ -22,52 +22,46 @@ uint8_t modo;
 /*---- Hilo principal y estados de retorno RTOS ----*/
 osThreadId_t tid_Thprin;
 
-osStatus_t statusRGB;
-osStatus_t status_lum;
-osStatus_t status_pot;
+osStatus_t status_joy;
+osStatus_t status_i2c;
 osStatus_t status_com_pc;
 
 /*---- Identificadores externos de las colas de los módulos ----*/
-extern osMessageQueueId_t mid_Msg_pulsacion;
-extern osMessageQueueId_t mid_Msg_LCD;
-extern osMessageQueueId_t cola_rgb;
-extern osMessageQueueId_t mid_Msg_RX;
-extern osMessageQueueId_t mid_Msg_TX;
-extern osMessageQueueId_t cola_luminosidad;
-extern osMessageQueueId_t cola_pot;
-extern osMessageQueueId_t cola_pwm;
+extern osMessageQueueId_t q_joy;       
+extern osMessageQueueId_t q_lcd;       
+extern osMessageQueueId_t q_PWM;       
+extern osMessageQueueId_t q_COM;       
+extern osMessageQueueId_t q_I2C_in;    
+extern osMessageQueueId_t q_I2C_out;   
 
 /*---- Estructuras de mensajes para los distintos módulos ----*/
-MSGQUEUE_OBJ_LCD mensaje_lcd_reposo;
-MSGQUEUE_OBJ_LCD mensaje_lcd_manual;
-MSGQUEUE_OBJ_LCD mensaje_lcd_auto;
-MSGQUEUE_OBJ_LCD mensaje_lcd_programacion;
-MSGQUEUE_OBJ_RX  mensaje_com_pc_recibido;
-MSGQUEUE_OBJ_TX  mensaje_com_pc_mandado;
-MSGQUEUE_OBJ_joystick valor_cola_joystick;
-MSGQUEUE_PWM_t pwm_mandado;
-uint8_t buffCOM[50];
-MENSAJE_RGB leg_rgb;
-datos_pot_t datos_pot_recibidos;
+MSGQUEUE_LCD_t mensaje_lcd_reposo;
+MSGQUEUE_LCD_t mensaje_lcd_configuracion;
+MSGQUEUE_LCD_t mensaje_lcd_medida;
+
+mensaje_joystick valor_cola_joystick;
+mensaje_PWM      pwm_mandado;
+
+I2C_MsgIn_t      peticion_i2c;
+I2C_MsgOut_t     respuesta_i2c;
 
 /*---- Variables externas y provisionales del reloj ----*/
-extern uint8_t horas;
-extern uint8_t segundos;
-extern uint8_t minutos;
+//Volatile se pone porque aunque no esten siendo por pantalla vistos tiene q seguir cambiando
+extern volatile uint32_t horas;
+extern volatile uint32_t segundos;
+extern volatile uint32_t minutos;
 
 int h_recibida, m_recibida, s_recibida; // Valores de la hora recibidos por COM-PC
 
-int horas_provisional = 0;
-int minutos_provisional = 2;
-int segundos_provisional = 0;
 
-/*---- Variables para el modo programación ----*/
-uint16_t Lref_global = 1500;            // Valor inicial de la luminosidad de referencia
-static uint8_t campo_sel = 0;           // 0: Horas, 1: Minutos, 2: Segundos, 3: Lref
+/*---- Variables para el modo configuración ----*/
+float Umbral_I_global = 500.0f;         //mA
+float Umbral_T_global = 35.0f;          // [ºC]
+static uint8_t campo_sel = 0;           // 0: Horas, 1: Minutos, 2: Segundos, 3: Umbral I
 static int h_tmp = 0, m_tmp = 0, s_tmp = 0;
-static uint16_t lref_tmp = 1500;
+static float umb_i_tmp = 500.0f;
 static bool editando = false;
-int lref_recibida;                      // Luminosidad de referencia recibida mediante COM-PC
+float umb_recibido;                     // Luminosidad de referencia recibida mediante COM-PC
 
 /*---- Buffer circular de medidas (máximo 20 registros) ----*/
 medida buffer_medidas[20];              // Array con las medidas almacenadas
@@ -75,12 +69,12 @@ int indice_medidas = 0;                 // Posición de escritura de la siguiente
 int num_medidas = 0;                    // Número total de medidas guardadas actualmente
 
 /*---- Variables de medida y control ----*/
-float L_med;                            // Luminosidad medida por el sensor
-float L_ref_pot;                        // Luminosidad de referencia leída del potenciómetro 1
-float pwm_leido;                        // Ciclo PWM leído del potenciómetro 2
+float T_med = 0.0f;                     // Temperatura medida por LM75B [ºC]
+float V_med = 0.0f;                     // Tensión de bus medida por INA226 [V]
+float I_med = 0.0f;                     // Corriente medida por INA226 [mA]
 
 /*---- Atributos del hilo principal ----*/
-const osThreadAttr_t ThPrincipal_attr = {.stack_size = 1024};
+const osThreadAttr_t ThPrincipal_attr = {.stack_size = 2048};
 
 
 /*==========================================================

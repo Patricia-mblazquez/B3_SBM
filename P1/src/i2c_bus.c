@@ -38,8 +38,8 @@
 /*---- Hilos y colas ----*/
 osThreadId_t tid_Th_I2C;                       
 osThreadId_t tid_Th_I2C_Test;
-static osMessageQueueId_t q_I2C_in;
-static osMessageQueueId_t q_I2C_out;
+osMessageQueueId_t q_I2C_in;
+osMessageQueueId_t q_I2C_out;
 
 /*---- Inicialización del I2C ----*/
 extern ARM_DRIVER_I2C Driver_I2C1;       

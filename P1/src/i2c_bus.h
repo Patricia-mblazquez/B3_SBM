@@ -27,6 +27,9 @@ typedef struct {
     float           data_rx;
 } I2C_MsgOut_t;
 
+extern osMessageQueueId_t q_I2C_in;
+extern osMessageQueueId_t q_I2C_out;
+
 int Init_Th_I2C(void);
 osStatus_t I2C_SendRequest(I2C_MsgIn_t *msg);
 osStatus_t I2C_GetResponse(I2C_MsgOut_t *msg, uint32_t timeout);
