@@ -429,6 +429,16 @@
               <FileType>1</FileType>
               <FilePath>..\src\rgb.c</FilePath>
             </File>
+            <File>
+              <FileName>principal.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\src\principal.c</FilePath>
+            </File>
+            <File>
+              <FileName>principal.h</FileName>
+              <FileType>5</FileType>
+              <FilePath>..\src\principal.h</FilePath>
+            </File>
           </Files>
         </Group>
         <Group>
