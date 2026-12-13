@@ -15,7 +15,6 @@
 
 osThreadId_t tid_Thclock;
 static osTimerId_t timerclock;
-static uint32_t param;
 
 volatile uint32_t segundos;
 volatile uint32_t minutos;

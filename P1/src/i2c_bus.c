@@ -20,16 +20,9 @@
 
 // Para sensor LM75B
 #define LM75B_ADDRESS		0x48	// Dirección
-#define LM75B_REG_TEMP	0x00	// Registro interno para lee la temperatura	
 
 // Para el módulo INA226
 #define INA226_ADDRESS					0x44		// Dirección
-#define INA226_REG_CONFIG       0x00    // Registro de configuración
-#define INA226_REG_BUS_VOLTAGE	0x02		// Registro para leer la tensión del bus
-#define INA226_REG_CURRENT			0x04		// Registro para leer la corriente
-#define INA226_REG_CALIBRATION	0x05		// Registro para escribir la calibración
-#define INA226_CAL_VALUE        0x1400 	// Valor de calibración para R_shunt = 0.1 Ohm y Current_LSB = 0.01 mA (5120 = 0x1400)
-#define INA226_CFG_CONT         0x4127  // Valor de modo continuo
 
 /*==========================================================
 =                VARIABLES Y OBJETOS GLOBALES               =

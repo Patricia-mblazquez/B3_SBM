@@ -30,13 +30,6 @@
 
 #define PINS_JOYSTICK (PIN_UP | PIN_RIGHT | PIN_DOWN | PIN_LEFT | PIN_CENTER)
 
-// Gestos
-#define UP    	1
-#define RIGHT 	2
-#define DOWN  	3
-#define LEFT  	4
-#define CENTER 	5
-
 // Flag usados
 #define FLAG_EXTI    			0x01
 #define FLAG_REBOTE	0x02

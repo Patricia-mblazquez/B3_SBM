@@ -8,481 +8,447 @@
 * Fecha: Diciembre 2026
 ***********************************************************/
 
-#include "principal.h"
+#include "cmsis_os2.h"
 #include <stdio.h>
-#include <string.h>
+
+#include "clock.h"
+#include "i2c_bus.h"
+#include "joystick.h"
+#include "lcd.h"
+#include "pwm.h"
+#include "com.h"
+#include "rgb.h"
+
+/*==========================================================
+=                  ENUMERACIÓN DE ESTADOS                   =
+==========================================================*/
+
+typedef enum { MODO_REPOSO, MODO_MEDIDA, MODO_CONFIG } modo_t;
+typedef enum { VISTA_IV, VISTA_I_MAXMIN, VISTA_V_MAXMIN, NUM_VISTAS } vista_t;	// Tipos de vista en Modo MEDIDA
+typedef enum { CAMPO_H, CAMPO_M, CAMPO_S, NUM_CAMPOS } campo_t;		// Tipos de campos horas, min, seg
+
+/*==========================================================
+=                           MACROS                          =
+==========================================================*/
+
+#define TIMEOUT_I2C_MS     100U
 
 /*==========================================================
 =                VARIABLES Y OBJETOS GLOBALES               =
 ==========================================================*/
 
-/*---- Estado global del autómata ----*/
-uint8_t modo;
+/*---- Hilo ----*/
+osThreadId_t tid_Th_Principal;  
+const osThreadAttr_t Th_Principal_attr = {.stack_size = 2048};
 
-/*---- Hilo principal y estados de retorno RTOS ----*/
-osThreadId_t tid_Thprin;
+/*---- Enumeración de estados ----*/
+static modo_t modo;
+static vista_t vista;	
+static campo_t campo;
 
-osStatus_t status_joy;
-osStatus_t status_i2c;
-osStatus_t status_com_pc;
+/*---- Medidas ----*/
+static float temperatura;
+static uint8_t I_extremos_validos = 0;
+static uint8_t V_extremos_validos = 0;
+static float I_actual, I_max, I_min;
+static float V_actual, V_max, V_min;
 
-/*---- Identificadores externos de las colas de los módulos ----*/
-extern osMessageQueueId_t q_joy;       
-extern osMessageQueueId_t q_lcd;       
-extern osMessageQueueId_t q_PWM;       
-extern osMessageQueueId_t q_COM;       
-extern osMessageQueueId_t q_I2C_in;    
-extern osMessageQueueId_t q_I2C_out;   
+/*---- Hora en edición (Modo CONFIG) ----*/
+static uint32_t aux_h, aux_m, aux_s;
 
-/*---- Estructuras de mensajes para los distintos módulos ----*/
-MSGQUEUE_LCD_t mensaje_lcd_reposo;
-MSGQUEUE_LCD_t mensaje_lcd_configuracion;
-MSGQUEUE_LCD_t mensaje_lcd_medida;
-
-mensaje_joystick valor_cola_joystick;
-mensaje_PWM      pwm_mandado;
-
-I2C_MsgIn_t      peticion_i2c;
-I2C_MsgOut_t     respuesta_i2c;
-
-/*---- Variables externas y provisionales del reloj ----*/
-//Volatile se pone porque aunque no esten siendo por pantalla vistos tiene q seguir cambiando
-extern volatile uint32_t horas;
-extern volatile uint32_t segundos;
-extern volatile uint32_t minutos;
-
-int h_recibida, m_recibida, s_recibida; // Valores de la hora recibidos por COM-PC
-
-
-/*---- Variables para el modo configuración ----*/
-float Umbral_I_global = 500.0f;         //mA
-float Umbral_T_global = 35.0f;          // [ºC]
-static uint8_t campo_sel = 0;           // 0: Horas, 1: Minutos, 2: Segundos, 3: Umbral I
-static int h_tmp = 0, m_tmp = 0, s_tmp = 0;
-static float umb_i_tmp = 500.0f;
-static bool editando = false;
-float umb_recibido;                     // Luminosidad de referencia recibida mediante COM-PC
-
-/*---- Buffer circular de medidas (máximo 20 registros) ----*/
-medida buffer_medidas[20];              // Array con las medidas almacenadas
-int indice_medidas = 0;                 // Posición de escritura de la siguiente medida
-int num_medidas = 0;                    // Número total de medidas guardadas actualmente
-
-/*---- Variables de medida y control ----*/
-float T_med = 0.0f;                     // Temperatura medida por LM75B [ºC]
-float V_med = 0.0f;                     // Tensión de bus medida por INA226 [V]
-float I_med = 0.0f;                     // Corriente medida por INA226 [mA]
-
-/*---- Atributos del hilo principal ----*/
-const osThreadAttr_t ThPrincipal_attr = {.stack_size = 2048};
+/*---- Control del bucle ----*/
+static uint32_t ultimo_s = 0xFFFFFFFFU;
 
 
 /*==========================================================
-=                  CREACIÓN DEL HILO PRINCIPAL              =
+=                  DECLARACIÓN DE FUNCIONES                 =
 ==========================================================*/
 
-int Init_Thprin(void) {
-  tid_Thprin = osThreadNew(Thprin, NULL, &ThPrincipal_attr);
-  
-  if (tid_Thprin == NULL) 
-  {
+/*---- Hilo ----*/
+static void Th_Principal(void *argument);
+
+/*---- Cambiar modo ----*/
+static void entrar_modo (modo_t nuevo);
+
+/*---- Reloj ----*/
+static void leer_hora(uint32_t *h, uint32_t *m, uint32_t *s);
+static void escribir_hora(uint32_t h, uint32_t m, uint32_t s);
+
+/*---- Comunicación I2C ----*/
+static int ina_escribir(uint8_t reg, uint16_t dato);
+static int i2c_leer(I2C_Sensor_t sensor, uint8_t reg, float *valor);
+
+/*---- Entradas de los módulos ----*/
+static void atender_joystick(mensaje_joystick *msg_joy);
+static void tarea_segundo(void);
+
+/*---- Salidas hacia los módulos ----*/
+static void led(uint8_t r, uint8_t g, uint8_t b, uint16_t semiperiodo_ms);
+static void bip(TipoBip_t tipo);
+static int buffer_LCD(void);
+static void enviar_PC(float i, float v);
+
+/*==========================================================
+=            CREACIÓN DE HILO           =
+==========================================================*/
+ 
+int Init_Th_Principal (void) {
+	
+  tid_Th_Principal= osThreadNew(Th_Principal, NULL, &Th_Principal_attr);
+  if (tid_Th_Principal == NULL) {
     return(-1);
   }
+ 
   return(0);
 }
-
-
-/*==========================================================
-=              AUTÓMATA DE ESTADOS (THREAD)                 =
-==========================================================*/
-
-void Thprin (void *argument) { 
-  // Apagar el LED PWM al arrancar
-  pwm_mandado.ciclo = 0;
-  osMessageQueuePut(cola_pwm, &pwm_mandado, 0, 0);
-  
-  modo = MODO_REPOSO;
-  
-  while(1) 
-  {
-    // Lectura periódica (timeout 50 ms) del joystick y del sensor de luminosidad
-    osMessageQueueGet(mid_Msg_pulsacion, &valor_cola_joystick, NULL, 50);
-    status_lum = osMessageQueueGet(cola_luminosidad, &L_med, NULL, 50);
-    
-    /*--- ESTADO 1: MODO REPOSO ---*/
-    if(modo == MODO_REPOSO){
-          modoReposo();
-      
-          // Pulsación larga en el joystick -> pasar a MODO MANUAL
-          if(valor_cola_joystick.TipoPulsacion == 2){
-          valor_cola_joystick.TipoPulsacion = 0;
-            
-          // Apagar el LED RGB antes de cambiar de estado
-          leg_rgb.color = 0;
-          statusRGB = osMessageQueuePut(cola_rgb, &leg_rgb, 0, 0);
-          modo = MODO_MANUAL;
-        } 
-          
-    /*--- ESTADO 2: MODO MANUAL ---*/
-    } else if(modo == MODO_MANUAL){
-      
-        status_pot = osMessageQueueGet(cola_pot, &datos_pot_recibidos, NULL, 50);
-        modoManual();
-      
-        // Pulsación larga en el joystick -> pasar a MODO AUTOMÁTICO
-        if(valor_cola_joystick.TipoPulsacion == 2){
-          leg_rgb.color = 0;
-          statusRGB = osMessageQueuePut(cola_rgb, &leg_rgb, 0, 0);
-          valor_cola_joystick.TipoPulsacion = 0;
-          modo = MODO_AUTO;
-        }
-      
-    /*--- ESTADO 3: MODO AUTOMÁTICO ---*/
-    } else if(modo == MODO_AUTO){
-      
-        modoAuto();
-      
-        // Pulsación larga en el joystick -> apagar PWM y pasar a MODO PROGRAMACIÓN
-        if(valor_cola_joystick.TipoPulsacion == 2){
-          leg_rgb.color = 0;
-          statusRGB = osMessageQueuePut(cola_rgb, &leg_rgb, 0, 0);
-          valor_cola_joystick.TipoPulsacion = 0;
-          pwm_mandado.ciclo = 0;
-          osMessageQueuePut(cola_pwm, &pwm_mandado, 0, 0);
-          modo = MODO_PROG_HORA;
-        }
  
-    /*--- ESTADO 4: MODO PROGRAMACIÓN ---*/
-    }else if(modo == MODO_PROG_HORA){
-      
-        modoProgHora();
-        modoProgHora_COM();
-      
-        // Pulsación larga en el joystick -> cancelar edición y volver a MODO REPOSO
-        if(valor_cola_joystick.TipoPulsacion == 2){
-          valor_cola_joystick.TipoPulsacion = 0;
-          editando = false;
-          leg_rgb.color = 0;
-          statusRGB = osMessageQueuePut(cola_rgb, &leg_rgb, 0, 0);
-          modo = MODO_REPOSO;
-          
-        }
+static void Th_Principal(void *argument) {
+	(void)argument;
+	
+	mensaje_joystick msg_joy;
+	uint32_t h, m, s;
+	uint8_t refrescar = 1U; // 1 = hay algo nuevo que pintar en el LCD
+	
+	ina_escribir(INA226_REG_CALIBRATION, INA226_CAL_VALUE);		// Calibración necesaria para leer la corriente
+	entrar_modo(MODO_REPOSO);
+	
+	while(1){
+		if (osMessageQueueGet(q_joy, &msg_joy, NULL, 50U) == osOK){
+			atender_joystick(&msg_joy);
+			refrescar = 1;
+		}
+		
+		leer_hora(&h, &m, &s);
+		if(s != ultimo_s){
+			ultimo_s = s;
+			tarea_segundo();
+			refrescar = 1U;
+		}
+		
+		// Solo se pinta si hay algo nuevo.
+		if (refrescar){
+			refrescar = !buffer_LCD();
+		}
+		
+	}
+}
+
+/*==========================================================
+=            CAMBIO DE MODO           =
+==========================================================*/
+
+static void entrar_modo (modo_t nuevo){
+	
+	uint32_t h, m, s;
+	
+	modo = nuevo;
+	
+	switch(modo){
+		case MODO_REPOSO:
+			ina_escribir(INA226_REG_CONFIG, INA226_CFG_PWEDOWN);	// Modo bajo consumo
+			led(1U, 0U, 0U, 1000U); 	// Led RGB parpadeando en ROJO. 1 s encendido, 1 s apagado
+			break;
+		case MODO_MEDIDA:
+			vista = VISTA_IV;
+			ina_escribir(INA226_REG_CONFIG, INA226_CFG_CONT);	// Modo continuo
+			osDelay(10U);		// Margen para la primera conversión ( evita leer valores antiguos)
+			led(0U, 1U, 0U, 500U); 		// Led RGB parpadeando en VERDE. 500 ms encendido, 500 ms apagado
+			ultimo_s = 0xFFFFFFFFU;
+			break;
+		case MODO_CONFIG:
+			campo = CAMPO_H; 			//Se empieza editando las horas
+			leer_hora(&h, &m, &s);
+			aux_h = h;
+			aux_m = m;
+			aux_s = s;
+			ina_escribir(INA226_REG_CONFIG, INA226_CFG_PWEDOWN);	// Modo bajo consumo
+			led(0U, 0U, 1U, 300U); 		// Led RGB parpadeando en AZUL. 300 ms encendido, 300 ms apagado
+			break;
+	}
+}
+
+/*==========================================================
+=            RELOJ (acceso h/m/s)           =
+==========================================================*/
+
+static void leer_hora(uint32_t *h, uint32_t *m, uint32_t *s){
+	osKernelLock();
+	*h = horas;
+	*m = minutos;
+	*s = segundos;
+	osKernelUnlock();
+}
+
+static void escribir_hora(uint32_t h, uint32_t m, uint32_t s){
+	osKernelLock();
+	horas = h;
+	minutos = m;
+	segundos= s;
+	osKernelUnlock();
+}
+
+/*==========================================================
+=            COMUNICACIÓN I2C           =
+==========================================================*/
  
-    }
-    
-    osThreadYield(); 
-  }
+static int ina_escribir(uint8_t reg, uint16_t dato){
+	I2C_MsgIn_t peticion;
+	I2C_MsgOut_t respuesta;
+	
+	peticion.operation = I2C_WRITE;
+	peticion.sensor = SENSOR_INA226;
+	peticion.command = reg;
+	peticion.data_tx = dato;
+	
+	osMessageQueueReset(q_I2C_out);	// Descarta respuestas atrasadas de peticiones anteriores
+	
+	if (osMessageQueuePut(q_I2C_in, &peticion, 0U, TIMEOUT_I2C_MS) != osOK){
+		return 0;
+	}	
+	if (osMessageQueueGet(q_I2C_out, &respuesta, NULL, TIMEOUT_I2C_MS) != osOK){
+		return 0;
+	}
+	if(respuesta.sensor == SENSOR_INA226 && respuesta.command == reg){
+		return 1;
+	}
+	
+	return 0;	
+}
+
+static int i2c_leer(I2C_Sensor_t sensor, uint8_t reg, float *valor){
+	I2C_MsgIn_t peticion;
+	I2C_MsgOut_t respuesta;
+	
+	peticion.operation = I2C_READ;
+	peticion.sensor = sensor;
+	peticion.command = reg;
+	peticion.data_tx = 0U;
+	
+	osMessageQueueReset(q_I2C_out);	// Descarta respuestas atrasadas de peticiones anteriores
+	
+	if (osMessageQueuePut(q_I2C_in, &peticion, 0U, TIMEOUT_I2C_MS) != osOK){
+		return 0;
+	}	
+	if (osMessageQueueGet(q_I2C_out, &respuesta, NULL, TIMEOUT_I2C_MS) != osOK){
+		return 0;
+	}
+	if(respuesta.sensor == sensor && respuesta.command == reg){
+		*valor = respuesta.data_rx;		
+		return 1;
+	}
+	
+	return 0;	
+}
+
+/*==========================================================
+=            ENTRADAS DE LOS MÓDULOS          =
+==========================================================*/
+
+static void atender_joystick(mensaje_joystick *msg_joy){
+		
+	// Cambiar de MODO con pulsación larga de CENTER
+	if(msg_joy->es_larga == 1 && msg_joy->gesto == CENTER){	/* REPOSO -> MEDIDA -> CONFIG -> REPOSO*/
+		bip(BIP_DOBLE_AVISO);
+		if(modo == MODO_REPOSO){
+			entrar_modo(MODO_MEDIDA);
+		} else if(modo == MODO_MEDIDA){
+			entrar_modo(MODO_CONFIG);
+		} else{ // MODO_CONFIG
+			entrar_modo(MODO_REPOSO);
+		}
+		return;
+	}
+	
+	// Las demás pulsaciones largas se ignoran
+	if(msg_joy->es_larga == 1){
+		return;
+	}
+
+	bip(BIP_CORTO_OK);	// Bip en cualquier pulsación
+	
+	// Funciones del Modo MEDIDA
+	if (modo == MODO_MEDIDA){
+		switch(msg_joy->gesto){
+			case RIGHT:		/* 1->2->3... */
+				vista = (vista_t)((vista + 1U) % NUM_VISTAS); 
+				break;		
+			case LEFT:		/* 3->2->1... */
+				vista = (vista_t)((vista + NUM_VISTAS - 1U) % NUM_VISTAS);
+				break;
+			case UP:			/* Borrar I MaxMin*/	
+				I_max = 0; I_min = 0;
+				I_extremos_validos = 0;
+				break;
+			case DOWN:		/* Borrar V MaxMin */
+				V_max = 0; V_min = 0;
+				V_extremos_validos = 0;
+				break;
+			default: 
+				break; // CENTER corta
+		}
+	} 
+	// Funciones del Modo CONFIGURACION
+	else if(modo == MODO_CONFIG){
+		switch(msg_joy->gesto){
+			case RIGHT: 	/* hora->min->seg->hora */ 
+				campo = (campo_t)((campo + 1U) % NUM_CAMPOS); 
+				break;	
+			case LEFT:		/* seg->min->hora->seg */
+				campo = (campo_t)((campo + NUM_CAMPOS - 1U) % NUM_CAMPOS);
+				break;
+			case UP:			/* Incrementa */	
+				if (campo == CAMPO_H) 
+					aux_h = (aux_h + 1U) % 24U;
+				else if (campo == CAMPO_M)
+					aux_m = (aux_m + 1U) % 60U;
+				else 
+					aux_s = (aux_s + 1U) % 60U;
+				break;
+			case DOWN:		/* Decrementa */
+				if (campo == CAMPO_H) 
+					aux_h = (aux_h + 23U) % 24U;
+				else if (campo == CAMPO_M)
+					aux_m = (aux_m + 59U) % 60U;
+				else 
+					aux_s = (aux_s + 59U) % 60U;
+				break;
+			case CENTER:	/* Se actualiza  el reloj*/
+				escribir_hora(aux_h, aux_m, aux_s);
+				break;
+			default:
+				break;
+		}
+	}
+}
+
+static void tarea_segundo(void){
+	float temp, i, v;
+	uint8_t ok_i = 0U;
+	
+	if (modo == MODO_CONFIG){
+		return; 	// No hay adquisición ni envios
+	}
+	
+	// Leer la temperatura (REPOSO y MEDIDA)
+	if (i2c_leer(SENSOR_LM75B, LM75B_REG_TEMP, &temp)){
+		temperatura = temp;
+	}
+	
+	// 
+	if (modo == MODO_MEDIDA){
+		// Leer la corriente
+		if(i2c_leer(SENSOR_INA226, INA226_REG_CURRENT, &i)){
+			I_actual = i;
+			ok_i = 1U;
+			
+			if (!I_extremos_validos){	
+				I_max = i;
+				I_min = i;
+				I_extremos_validos = 1;
+			}else{
+				if (I_max < I_actual)
+					I_max = I_actual;
+				if (I_min > I_actual)
+					I_min = I_actual;
+			}
+		}
+		
+		// Leer la tensión
+		if(i2c_leer(SENSOR_INA226, INA226_REG_BUS_VOLTAGE, &v)){
+			V_actual = v;
+			
+			// Enviar al PC solo si la corriente de este segundo también es válida
+			if(ok_i){
+				enviar_PC(I_actual, V_actual);
+			}
+			
+			if (!V_extremos_validos){
+				V_max = v;
+				V_min = v;
+				V_extremos_validos = 1;
+			}else{
+				if (V_max < V_actual)
+					V_max = V_actual;
+				if (V_min > V_actual)
+					V_min = V_actual;
+			}
+		}
+	}
 }
 
 
 /*==========================================================
-=                  GESTIÓN DE LOS MODOS                     =
+=            SALIDAS HACIA LOS MODULOS           =
 ==========================================================*/
 
-/*----------------------------------------------------------
- * MODO REPOSO:
- * Enciende el LED RGB verde y muestra en el LCD el título
- * de la aplicación y la hora actual del sistema.
- *---------------------------------------------------------*/
-void modoReposo(void){
-  
-  leg_rgb.color = 2;
-  osMessageQueuePut(cola_rgb, &leg_rgb, 0, 0);
-  
-  // Línea 1 del LCD: cabecera
-  mensaje_lcd_reposo.length  = sprintf(mensaje_lcd_reposo.BufLCD, "     SBM 2026     ");
-  mensaje_lcd_reposo.linea = 1;
-  osMessageQueuePut(mid_Msg_LCD, &mensaje_lcd_reposo, 0, 0);
-
-  // Línea 2 del LCD: hora HH:MM:SS
-  mensaje_lcd_reposo.length  = sprintf(mensaje_lcd_reposo.BufLCD, "      %02d:%02d:%02d     ", horas, minutos, segundos);
-  mensaje_lcd_reposo.linea = 2;
-  osMessageQueuePut(mid_Msg_LCD, &mensaje_lcd_reposo, 0, 0);
-      
+static void led(uint8_t r, uint8_t g, uint8_t b, uint16_t semiperiodo_ms){
+	mensaje_RGB msg = { .R = r, .G = g, .B = b, .semiperiodo_ms = semiperiodo_ms };
+	osMessageQueuePut(q_RGB, &msg, 0U, 10U);
 }
 
-
-/*----------------------------------------------------------
- * MODO MANUAL:
- * Controla L_ref con POT1 y el ciclo PWM del LED con POT2.
- * Activa el LED RGB rojo si |L_med - L_ref_pot| > 250 y
- * actualiza texto y barras gráficas en el LCD.
- *---------------------------------------------------------*/
-void modoManual(void){ 
-
-  // POT1 fija la luminosidad de referencia y POT2 el ciclo de trabajo del LED PWM
-   L_ref_pot = (uint16_t)datos_pot_recibidos.lux_pot1;
-   pwm_mandado.ciclo = (uint8_t)datos_pot_recibidos.ciclo_pot2;
-   osMessageQueuePut(cola_pwm, &pwm_mandado, 0, 0);
-  
-  // Alarma visual en LED RGB rojo si la desviación supera 250 lux
-  if((L_med - L_ref_pot > 250) || (L_ref_pot - L_med > 250 )){
-    leg_rgb.color = 1;
-    statusRGB = osMessageQueuePut(cola_rgb, &leg_rgb, 0, 0);
-  } else {
-    leg_rgb.color = 0;
-    statusRGB = osMessageQueuePut(cola_rgb, &leg_rgb, 0, 0);
-  }
-
-  // Línea 1 del LCD: modo y porcentaje PWM
-  mensaje_lcd_manual.length  = sprintf(mensaje_lcd_manual.BufLCD, "  M - PWM %d%% ",pwm_mandado.ciclo);
-  mensaje_lcd_manual.linea = 1;
-  osMessageQueuePut(mid_Msg_LCD, &mensaje_lcd_manual, 0, 0);
-  
-  // Línea 2 del LCD: hora actual
-  mensaje_lcd_manual.length  = sprintf(mensaje_lcd_manual.BufLCD, "      %02d:%02d:%02d", horas, minutos, segundos);
-  mensaje_lcd_manual.linea = 2;
-  osMessageQueuePut(mid_Msg_LCD, &mensaje_lcd_manual, 0, 0);
-  
-  // Línea 3 (extremo derecho del LCD): envío empaquetado de L_med y L_ref_pot para las barras
-   mensaje_lcd_manual.linea = 3;
-   mensaje_lcd_manual.BufLCD[0] = (uint8_t)((uint16_t)L_med & 0xFF);
-   mensaje_lcd_manual.BufLCD[1] = (uint8_t)(((uint16_t)L_med >> 8) & 0xFF);
-   mensaje_lcd_manual.BufLCD[2] = (uint8_t)((uint16_t)L_ref_pot & 0xFF);
-   mensaje_lcd_manual.BufLCD[3] = (uint8_t)(((uint16_t)L_ref_pot >> 8) & 0xFF);
-   mensaje_lcd_manual.length = 4;
-  osMessageQueuePut(mid_Msg_LCD, &mensaje_lcd_manual, 0, 0);
+static void bip(TipoBip_t tipo){
+	mensaje_PWM msg = { .bip = tipo };
+	osMessageQueuePut(q_PWM, &msg, 0U, 0U);
 }
 
-
-/*----------------------------------------------------------
- * MODO AUTOMÁTICO:
- * Ajusta el ciclo PWM en pasos del 5% para igualar L_med a
- * Lref_global. Activa LED RGB azul si |L_med - Lref| > 250,
- * guarda la medida en el buffer circular y actualiza el LCD.
- *---------------------------------------------------------*/
-void modoAuto(void){
-  
-  // Regulación automática del brillo en incrementos/decrementos del 5%
-  if(status_lum == osOK){
-    if(L_med < Lref_global){
-      // Menos luz de la deseada -> aumentar ciclo PWM
-      if (pwm_mandado.ciclo <= 95) {
-        pwm_mandado.ciclo += 5;
-      } else {
-        pwm_mandado.ciclo = 100;
-      }
-    } else if(L_med > Lref_global){
-      // Más luz de la deseada -> reducir ciclo PWM
-      if (pwm_mandado.ciclo >= 5) {
-        pwm_mandado.ciclo -= 5;
-      } else {
-        pwm_mandado.ciclo = 0;
-      }
-    } else if(L_med == Lref_global || L_med == Lref_global + 250 || L_med == Lref_global - 250){
-      pwm_mandado.ciclo = pwm_mandado.ciclo;
-    }
-    osMessageQueuePut(cola_pwm, &pwm_mandado, 0, 0);
-    
-    // Alarma visual en LED RGB azul si la desviación supera 250 lux
-    if((L_med - Lref_global > 250) || (Lref_global - L_med > 250 )){
-      leg_rgb.color = 3;
-      statusRGB = osMessageQueuePut(cola_rgb, &leg_rgb, 0, 0);
-    } else {
-      leg_rgb.color = 0;
-      statusRGB = osMessageQueuePut(cola_rgb, &leg_rgb, 0, 0);
-    }
-    
-    // Registro de la muestra en el buffer circular de 20 elementos
-    guardarMedida(horas, minutos, segundos, L_med, Lref_global, pwm_mandado.ciclo);
-  }
-  
-  // Línea 1 del LCD: modo automático y porcentaje PWM
-  mensaje_lcd_auto.length  = sprintf(mensaje_lcd_auto.BufLCD, "  A - PWM %d%% ",pwm_mandado.ciclo);
-  mensaje_lcd_auto.linea = 1;
-  osMessageQueuePut(mid_Msg_LCD, &mensaje_lcd_auto, 0, 0);
-  
-  // Línea 2 del LCD: hora actual
-  mensaje_lcd_auto.length  = sprintf(mensaje_lcd_auto.BufLCD, "      %02d:%02d:%02d", horas, minutos, segundos);
-  mensaje_lcd_auto.linea = 2;
-  osMessageQueuePut(mid_Msg_LCD, &mensaje_lcd_auto, 0, 0);
-  
-  // Línea 3 (extremo derecho del LCD): envío empaquetado de L_med y Lref_global para las barras
-   mensaje_lcd_auto.linea = 3;
-   mensaje_lcd_auto.BufLCD[0] = (uint8_t)((uint16_t)L_med & 0xFF);
-   mensaje_lcd_auto.BufLCD[1] = (uint8_t)(((uint16_t)L_med >> 8) & 0xFF);
-   mensaje_lcd_auto.BufLCD[2] = (uint8_t)((uint16_t)Lref_global & 0xFF);
-   mensaje_lcd_auto.BufLCD[3] = (uint8_t)(((uint16_t)Lref_global >> 8) & 0xFF);
-   mensaje_lcd_auto.length = 4;
-  osMessageQueuePut(mid_Msg_LCD, &mensaje_lcd_auto, 0, 0);
-  
+static void enviar_PC(float i, float v){
+	char msg[64];
+	uint32_t h, m, s;
+	
+	leer_hora(&h, &m, &s);
+	sprintf((char*)msg, "%02u:%02u:%02u-->I:%.2f mA V:%.2f V\r\n", (unsigned)h, (unsigned)m, (unsigned)s, i, v);
+	osMessageQueuePut(q_COM, msg, 0, 0);
 }
 
-
-/*----------------------------------------------------------
- * MODO PROGRAMACIÓN (LOCAL POR JOYSTICK):
- * Permite editar hora, minutos, segundos y Lref mediante el
- * joystick haciendo parpadear el campo seleccionado en LCD
- * y confirmando con pulsación corta en CENTER.
- *---------------------------------------------------------*/
-void modoProgHora(void){
-    
-    // Carga inicial de los parámetros actuales al entrar en edición
-    if (!editando) {
-        GetClock(&h_tmp, &m_tmp, &s_tmp);
-        lref_tmp = Lref_global;
-        campo_sel = 0;       // Comienza seleccionando las horas
-        editando = true;
-    }
-    
-    // Gestión de gestos del joystick
-    if (valor_cola_joystick.ValorJoystick != 0) {
-        
-        if (valor_cola_joystick.ValorJoystick == 5) { // CENTER: confirmar cambios
-            if (valor_cola_joystick.TipoPulsacion == 1) { // Pulsación corta
-                ModificarReloj(h_tmp, m_tmp, s_tmp);
-                Lref_global = lref_tmp;
-                valor_cola_joystick.ValorJoystick = 0; 
-            }
-        }
-        else if (valor_cola_joystick.ValorJoystick == 2) { // DERECHA: siguiente campo
-            campo_sel = (campo_sel < 3) ? campo_sel + 1 : 0;
-            valor_cola_joystick.ValorJoystick = 0;
-        }
-        else if (valor_cola_joystick.ValorJoystick == 4) { // IZQUIERDA: campo anterior
-            campo_sel = (campo_sel > 0) ? campo_sel - 1 : 3;
-            valor_cola_joystick.ValorJoystick = 0;
-        }
-        else if (valor_cola_joystick.ValorJoystick == 1) { // ARRIBA: incrementar valor
-            if (campo_sel == 0) h_tmp = (h_tmp < 23) ? h_tmp + 1 : 0;
-            if (campo_sel == 1) m_tmp = (m_tmp < 59) ? m_tmp + 1 : 0;
-            if (campo_sel == 2) s_tmp = (s_tmp < 59) ? s_tmp + 1 : 0;
-            if (campo_sel == 3) lref_tmp = (lref_tmp < 4000) ? lref_tmp + 100 : 4000;
-            valor_cola_joystick.ValorJoystick = 0;
-        }
-        else if (valor_cola_joystick.ValorJoystick == 3) { // ABAJO: decrementar valor
-            if (campo_sel == 0) h_tmp = (h_tmp > 0) ? h_tmp - 1 : 23;
-            if (campo_sel == 1) m_tmp = (m_tmp > 0) ? m_tmp - 1 : 59;
-            if (campo_sel == 2) s_tmp = (s_tmp > 0) ? s_tmp - 1 : 59;
-            if (campo_sel == 3) lref_tmp = (lref_tmp > 100) ? lref_tmp - 100 : 100;
-            valor_cola_joystick.ValorJoystick = 0;
-        }
-    }
-
-    // Línea 1 del LCD: título del modo
-    mensaje_lcd_programacion.length = sprintf(mensaje_lcd_programacion.BufLCD, "  PROGRAMACION    ");
-    mensaje_lcd_programacion.linea = 1;
-    osMessageQueuePut(mid_Msg_LCD, &mensaje_lcd_programacion, 0, 0);
-
-    // Línea 2 del LCD: parpadeo a 2 Hz (periodo 500 ms) sobre el campo seleccionado
-    bool tick_parpadeo = (osKernelGetTickCount() % 500) < 250; 
-    char str_h[3], str_m[3], str_s[3], str_lr[5];
-    
-    if (campo_sel == 0 && tick_parpadeo) sprintf(str_h, "  "); else sprintf(str_h, "%02d", h_tmp);
-    if (campo_sel == 1 && tick_parpadeo) sprintf(str_m, "  "); else sprintf(str_m, "%02d", m_tmp);
-    if (campo_sel == 2 && tick_parpadeo) sprintf(str_s, "  "); else sprintf(str_s, "%02d", s_tmp);
-    if (campo_sel == 3 && tick_parpadeo) sprintf(str_lr, "    "); else sprintf(str_lr, "%04d", lref_tmp);
-
-    mensaje_lcd_programacion.length = sprintf(mensaje_lcd_programacion.BufLCD, "H %s:%s:%s - Lr %s    ", str_h, str_m, str_s, str_lr);
-    mensaje_lcd_programacion.linea = 2;
-    osMessageQueuePut(mid_Msg_LCD, &mensaje_lcd_programacion, 0, 0);
+static int buffer_LCD(void){
+	
+	MSGQUEUE_LCD_t msg;
+	uint32_t h, m, s;
+	
+	leer_hora(&h, &m, &s);
+	
+	switch(modo){
+		case MODO_REPOSO:
+			sprintf((char*)msg.Buf, "SBM 2026 T %.1f C", temperatura);
+			msg.linea = 1;
+			if (osMessageQueuePut(q_lcd, &msg, 0U, 50U) != osOK) 
+				return 0;
+			sprintf((char*)msg.Buf, "%02u:%02u:%02u", (unsigned)h, (unsigned)m, (unsigned)s);	// poner (unsigned)hora...??
+			msg.linea = 2;
+			if (osMessageQueuePut(q_lcd, &msg, 0U, 50U) != osOK)
+				return 0;
+			break;
+		
+		case MODO_MEDIDA:
+			sprintf((char*)msg.Buf, "%02u:%02u:%02u T: %.1f C", (unsigned)h, (unsigned)m, (unsigned)s, temperatura);
+			msg.linea = 1;
+			if (osMessageQueuePut(q_lcd, &msg, 0U, 50U) != osOK)
+				return 0;
+		
+			if(vista == VISTA_IV){
+				sprintf((char*)msg.Buf, "I: %.2f mA   V: %.2f V", I_actual, V_actual);
+			}else if(vista == VISTA_I_MAXMIN){
+				sprintf((char*)msg.Buf, "Imax: %.2f mA   Imin: %.2f mA", I_max, I_min);
+			}else{ // VISTA_V_MAXMIN
+				sprintf((char*)msg.Buf, "Vmax: %.2f V   Vmin: %.2f V", V_max, V_min);
+			}
+			msg.linea = 2;
+			if (osMessageQueuePut(q_lcd, &msg, 0U, 50U) != osOK)
+				return 0;
+			break;
+			
+		case MODO_CONFIG:
+			sprintf((char*)msg.Buf, "PROGRAMAR HORA");
+			msg.linea = 1;
+			if (osMessageQueuePut(q_lcd, &msg, 0U, 50U) != osOK)
+				return 0;
+			sprintf((char*)msg.Buf, "%02u:%02u:%02u", (unsigned)aux_h, (unsigned)aux_m, (unsigned)aux_s);
+			msg.linea = 2;
+			if (osMessageQueuePut(q_lcd, &msg, 0U, 50U)!= osOK)
+				return 0;
+			break;
+			
+	}
+	return 1;
 }
 
-
-/*----------------------------------------------------------
- * MODO PROGRAMACIÓN (COMANDOS REMOTOS POR COM-PC):
- * Procesa las tramas recibidas desde el PC para fijar hora,
- * establecer Lref, consultar medidas o borrar el buffer.
- *---------------------------------------------------------*/
-void modoProgHora_COM(void){ 
-  
-  // Consultar la cola de recepción de comandos serie
-  status_com_pc = osMessageQueueGet(mid_Msg_RX, &mensaje_com_pc_recibido, NULL, 50);
-  
-  if(status_com_pc == osOK){
-    buffCOM[1] = mensaje_com_pc_recibido.cmd;
-    
-    switch(buffCOM[1]){
-      /*--- Comando: puesta en hora (HH:MM:SS) ---*/
-      case (CMD_PUESTA_HORA): 
-        mensaje_com_pc_recibido.Buf_RX[mensaje_com_pc_recibido.length] = '\0';
-     
-        sscanf((char*)mensaje_com_pc_recibido.Buf_RX, "%d:%d:%d", &h_recibida, &m_recibida, &s_recibida);
-        ModificarReloj((uint8_t)h_recibida, (uint8_t)m_recibida, (uint8_t)s_recibida);
-        
-        h_tmp = h_recibida;
-        m_tmp = m_recibida;
-        s_tmp = s_recibida;
-      
-        memcpy(mensaje_com_pc_mandado.Buf_TX, mensaje_com_pc_recibido.Buf_RX, mensaje_com_pc_recibido.length);
-        mensaje_com_pc_mandado.cmd = CMD_RESPUESTA_PUESTA_HORA;
-        mensaje_com_pc_mandado.length = mensaje_com_pc_recibido.length;
-        osMessageQueuePut(mid_Msg_TX, &mensaje_com_pc_mandado, 0, 0); 
-      break;
-      
-      /*--- Comando: establecer luminosidad de referencia ---*/
-      case (CMD_ESTABLECE_LR):
-        mensaje_com_pc_recibido.Buf_RX[mensaje_com_pc_recibido.length] = '\0';
-        
-        sscanf((char*)mensaje_com_pc_recibido.Buf_RX, "%d", &lref_recibida); 
-        Lref_global = (uint16_t)lref_recibida; 
-        
-        lref_tmp = Lref_global;
-        
-        memcpy(mensaje_com_pc_mandado.Buf_TX, mensaje_com_pc_recibido.Buf_RX, mensaje_com_pc_recibido.length); 
-        mensaje_com_pc_mandado.cmd = CMD_RESPUESTA_ESTABLECE_LR;
-        mensaje_com_pc_mandado.length = mensaje_com_pc_recibido.length;
-        osMessageQueuePut(mid_Msg_TX, &mensaje_com_pc_mandado, 0, 0);
-      break;
-      
-      /*--- Comando: volcar historial de medidas almacenadas ---*/
-      case (CMD_GET_MEDIDAS): 
-        if (num_medidas == 0) {
-            const char* msg_vacio = "No hay medidas almacenadas\r\n";
-            
-            memcpy(mensaje_com_pc_mandado.Buf_TX, msg_vacio, strlen(msg_vacio));
-            mensaje_com_pc_mandado.cmd = CMD_RESPUESTA_GET_MEDIDAS; 
-            mensaje_com_pc_mandado.length = strlen(msg_vacio);
-            
-            osMessageQueuePut(mid_Msg_TX, &mensaje_com_pc_mandado, 0, 100);
-            osDelay(60); 
-            
-        } else {
-            for(int i=0; i<num_medidas; i++){
-              memcpy(mensaje_com_pc_mandado.Buf_TX, buffer_medidas[i].BufCircular, buffer_medidas[i].length); 
-              mensaje_com_pc_mandado.cmd = CMD_RESPUESTA_GET_MEDIDAS;
-              mensaje_com_pc_mandado.length = buffer_medidas[i].length;
-              
-              osMessageQueuePut(mid_Msg_TX, &mensaje_com_pc_mandado, 0, 100); 
-              osDelay(60); 
-            }
-        }
-      break;
-      
-      /*--- Comando: vaciar el buffer circular de medidas ---*/
-      case (CMD_DEL_MEDIDAS):
-        for(int i=0; i<num_medidas; i++){
-          memset(buffer_medidas[i].BufCircular, 0, sizeof(buffer_medidas[i].BufCircular));
-          buffer_medidas[i].length = 0;
-          
-        }
-        num_medidas = 0;
-        indice_medidas = 0;
-        memset(mensaje_com_pc_mandado.Buf_TX, 0, sizeof(mensaje_com_pc_mandado.Buf_TX));
-        mensaje_com_pc_mandado.cmd = CMD_RESPUESTA_DEL_MEDIDAS;
-        mensaje_com_pc_mandado.length = 0;
-        osMessageQueuePut(mid_Msg_TX, &mensaje_com_pc_mandado, 0, 0);
-      break;
-    }
-  } 
-    
-}
-
-
-/*==========================================================
-=              GESTIÓN DEL BUFFER CIRCULAR                  =
-==========================================================*/
-
-void guardarMedida(uint8_t h_actual, uint8_t m_actual, uint8_t s_actual, float L_med_buffer, float L_ref_buffer, uint8_t pwm){
-  // Formatea y almacena la muestra en la posición actual del buffer circular (20 posiciones)
-  buffer_medidas[indice_medidas].length = sprintf(buffer_medidas[indice_medidas].BufCircular, "  %02d:%02d:%02d--Lmed:%.3f--Lref:%.3f--PWM:%d%%\r\n", h_actual, m_actual, s_actual, L_med_buffer, L_ref_buffer, pwm);
-
-  indice_medidas++;
-  
-  if(indice_medidas >= 20){
-    indice_medidas = 0;
-  } 
-  if(num_medidas < 20){
-    num_medidas++;
-  }
-}

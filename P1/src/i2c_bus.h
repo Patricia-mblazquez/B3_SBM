@@ -4,6 +4,16 @@
 #include "cmsis_os2.h"
 #include <stdint.h>
 
+/* Registros: se usan como campo "command" de los mensajes */
+#define LM75B_REG_TEMP					0x00	// Registro interno para lee la temperatura	
+#define INA226_REG_CONFIG       0x00    // Registro de configuración
+#define INA226_REG_BUS_VOLTAGE	0x02		// Registro para leer la tensión del bus
+#define INA226_REG_CURRENT			0x04		// Registro para leer la corriente
+#define INA226_REG_CALIBRATION	0x05		// Registro para escribir la calibración
+#define INA226_CAL_VALUE        0x1400 	// Valor de calibración para R_shunt = 0.1 Ohm y Current_LSB = 0.01 mA (5120 = 0x1400)
+#define INA226_CFG_CONT         0x4127  // Valor de modo continuo
+#define INA226_CFG_PWEDOWN			0x4120	// Valor de modo bajo consumo
+
 typedef enum {
     SENSOR_LM75B,
     SENSOR_INA226
@@ -31,7 +41,5 @@ extern osMessageQueueId_t q_I2C_in;
 extern osMessageQueueId_t q_I2C_out;
 
 int Init_Th_I2C(void);
-osStatus_t I2C_SendRequest(I2C_MsgIn_t *msg);
-osStatus_t I2C_GetResponse(I2C_MsgOut_t *msg, uint32_t timeout);
 
 #endif

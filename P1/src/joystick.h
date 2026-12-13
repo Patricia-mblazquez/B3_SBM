@@ -7,6 +7,13 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+// Gestos
+#define UP    	1
+#define RIGHT 	2
+#define DOWN  	3
+#define LEFT  	4
+#define CENTER 	5
+
 /*----------------- TIPOS DE DATOS (STRUCTS) -----------------*/
 typedef struct {
     uint8_t gesto;
