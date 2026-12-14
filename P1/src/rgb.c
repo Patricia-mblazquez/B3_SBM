@@ -57,10 +57,10 @@ int Init_ThRGB (void) {
   }
 	
 	// Crear el hilo Test
-	tid_ThRGB_Test = osThreadNew(ThRGB_Test, NULL, NULL);
-  if (tid_ThRGB_Test == NULL) {
-    return(-1);
-  }
+//	tid_ThRGB_Test = osThreadNew(ThRGB_Test, NULL, NULL);
+//  if (tid_ThRGB_Test == NULL) {
+//    return(-1);
+//  }
 	
   return(0);
 }
@@ -82,25 +82,25 @@ static void ThRGB (void *argument) {
   }
 }
 
-static void ThRGB_Test (void *argument) {
-	(void)argument;
-	
-	mensaje_RGB msg_prueba;
-	uint8_t contador = 0;
-	
-	while (1) {
-		osDelay(500);
-		
-		contador++;
-		
-		msg_prueba.R = contador & 0x01;
-		msg_prueba.G = contador & 0x02;
-		msg_prueba.B = contador & 0x04;
-		
-		osMessageQueuePut(q_RGB, &msg_prueba, 0, 0);
-		
-	}
-}
+//static void ThRGB_Test (void *argument) {
+//	(void)argument;
+//	
+//	mensaje_RGB msg_prueba;
+//	uint8_t contador = 0;
+//	
+//	while (1) {
+//		osDelay(500);
+//		
+//		contador++;
+//		
+//		msg_prueba.R = contador & 0x01;
+//		msg_prueba.G = contador & 0x02;
+//		msg_prueba.B = contador & 0x04;
+//		
+//		osMessageQueuePut(q_RGB, &msg_prueba, 0, 0);
+//		
+//	}
+//}
 
 /*==========================================================
 =                      INICIALIZACIÓN                      =

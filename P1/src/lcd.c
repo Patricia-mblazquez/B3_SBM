@@ -100,10 +100,10 @@ int Init_Th_LCD (void) {
   }
 	
 	// Crear el hilo de test
-	tid_Th_LCD_test = osThreadNew(Th_LCD_test, NULL, NULL);
-  if (tid_Th_LCD_test == NULL) {
-    return(-1);
-  }
+//	tid_Th_LCD_test = osThreadNew(Th_LCD_test, NULL, NULL);
+//  if (tid_Th_LCD_test == NULL) {
+//    return(-1);
+//  }
  
   return(0);
 }
@@ -131,40 +131,40 @@ static void Th_LCD (void *argument) {
 }
 
 /******** Thread de TEST ********/ 
-static void Th_LCD_test (void *argument) {
- (void)argument;
-	MSGQUEUE_LCD_t msg;
-	uint8_t contador = 0;
-	
-  while (1) {
-		// Esperar 1 segundo
-		osDelay(1000);
-		
-		// Alternar diferentes mensajes
-		switch (contador % 4){
-			case 0:
-				strcpy((char*)msg.Buf, "SBM - Practica 3");
-				msg.linea = 1;
-				break;
-			case 1:
-				strcpy((char*)msg.Buf, "Escritura en LCD");
-				msg.linea = 2;
-				break;
-			case 2:
-				strcpy((char*)msg.Buf, "Mensaje de prueba");
-				msg.linea = 1;
-				break;
-			case 3:
-				strcpy((char*)msg.Buf, "Linea 2 cambiada");
-				msg.linea = 2;
-				break;
-		}
-		contador++;
-		
-		// Enviar el mensaje a la cola
-		osMessageQueuePut(q_lcd, &msg, 0U, 10U);
-  }
-}
+//static void Th_LCD_test (void *argument) {
+// (void)argument;
+//	MSGQUEUE_LCD_t msg;
+//	uint8_t contador = 0;
+//	
+//  while (1) {
+//		// Esperar 1 segundo
+//		osDelay(1000);
+//		
+//		// Alternar diferentes mensajes
+//		switch (contador % 4){
+//			case 0:
+//				strcpy((char*)msg.Buf, "SBM - Practica 3");
+//				msg.linea = 1;
+//				break;
+//			case 1:
+//				strcpy((char*)msg.Buf, "Escritura en LCD");
+//				msg.linea = 2;
+//				break;
+//			case 2:
+//				strcpy((char*)msg.Buf, "Mensaje de prueba");
+//				msg.linea = 1;
+//				break;
+//			case 3:
+//				strcpy((char*)msg.Buf, "Linea 2 cambiada");
+//				msg.linea = 2;
+//				break;
+//		}
+//		contador++;
+//		
+//		// Enviar el mensaje a la cola
+//		osMessageQueuePut(q_lcd, &msg, 0U, 10U);
+//  }
+//}
 
 /*==========================================================
 =              CONFIGURACIÓN Y COMUNICACIÓN SPI             =

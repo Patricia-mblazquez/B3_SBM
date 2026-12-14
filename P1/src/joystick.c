@@ -112,10 +112,10 @@ int Init_Thjoy(void){
 	}
 	
 	// Crear el hilo de test del joystick
-	tid_Thjoy_Test = osThreadNew(Thjoy_Test, NULL, NULL);
-	if (tid_Thjoy_Test == NULL) {
-		return(-1);
-	}
+//	tid_Thjoy_Test = osThreadNew(Thjoy_Test, NULL, NULL);
+//	if (tid_Thjoy_Test == NULL) {
+//		return(-1);
+//	}
 	
 	return 0;
 }
@@ -183,16 +183,16 @@ static void Thjoy (void *argument) {
 }
 
 /******** Thread de Test ********/
-static void Thjoy_Test(void *argument) {
-	(void)argument;
-	mensaje_joystick rx;
-	
-	while (1) {
-		if (osMessageQueueGet(q_joy, &rx, NULL, osWaitForever) == osOK) {
-			debug_joy_rx = rx;
-		}
-	}
-}
+//static void Thjoy_Test(void *argument) {
+//	(void)argument;
+//	mensaje_joystick rx;
+//	
+//	while (1) {
+//		if (osMessageQueueGet(q_joy, &rx, NULL, osWaitForever) == osOK) {
+//			debug_joy_rx = rx;
+//		}
+//	}
+//}
 
 /*==========================================================
 =                INICIALIZACIÓN JOYSTICK                   =

@@ -82,10 +82,10 @@ int Init_Th_I2C (void) {
   }
 	
 	// Crear el hilo de test
-  tid_Th_I2C_Test= osThreadNew(Th_I2C_Test, NULL, NULL);
-  if (tid_Th_I2C_Test == NULL) {
-    return(-1);
-  }
+//  tid_Th_I2C_Test= osThreadNew(Th_I2C_Test, NULL, NULL);
+//  if (tid_Th_I2C_Test == NULL) {
+//    return(-1);
+//  }
  
   return(0);
 }
@@ -145,60 +145,60 @@ void Th_I2C(void *argument) {
 	}
 }
 
-	void Th_I2C_Test(void *argument) {
-    (void)argument;
-    I2C_MsgIn_t peticion;
-    I2C_MsgOut_t respuesta;
-		
-		/*--- Configuración inicial del INA226---*/
-		peticion.operation = I2C_WRITE;
-		peticion.sensor = SENSOR_INA226;
-		peticion.command = INA226_REG_CONFIG;
-		peticion.data_tx = INA226_CFG_CONT;
-		
-		osMessageQueuePut(q_I2C_in, &peticion, 0U, 10U);
-		osMessageQueueGet(q_I2C_out, &respuesta, NULL, osWaitForever);
-		
-		peticion.command = INA226_REG_CALIBRATION;
-		peticion.data_tx = INA226_CAL_VALUE;
-		
-		osMessageQueuePut(q_I2C_in, &peticion, 0U, 10U);
-		osMessageQueueGet(q_I2C_out, &respuesta, NULL, osWaitForever);
+//	void Th_I2C_Test(void *argument) {
+//    (void)argument;
+//    I2C_MsgIn_t peticion;
+//    I2C_MsgOut_t respuesta;
+//		
+//		/*--- Configuración inicial del INA226---*/
+//		peticion.operation = I2C_WRITE;
+//		peticion.sensor = SENSOR_INA226;
+//		peticion.command = INA226_REG_CONFIG;
+//		peticion.data_tx = INA226_CFG_CONT;
+//		
+//		osMessageQueuePut(q_I2C_in, &peticion, 0U, 10U);
+//		osMessageQueueGet(q_I2C_out, &respuesta, NULL, osWaitForever);
+//		
+//		peticion.command = INA226_REG_CALIBRATION;
+//		peticion.data_tx = INA226_CAL_VALUE;
+//		
+//		osMessageQueuePut(q_I2C_in, &peticion, 0U, 10U);
+//		osMessageQueueGet(q_I2C_out, &respuesta, NULL, osWaitForever);
 
-    while (1) {
-			// 1. Pedir Temperatura (LM75B)
-			peticion.operation = I2C_READ;
-			peticion.sensor = SENSOR_LM75B;
-			peticion.command = LM75B_REG_TEMP;
-			
-			osMessageQueuePut(q_I2C_in, &peticion, 0U, 10U);
-			if(osMessageQueueGet(q_I2C_out, &respuesta, NULL, osWaitForever) == osOK){
-				test_temp = respuesta.data_rx;
-			}
+//    while (1) {
+//			// 1. Pedir Temperatura (LM75B)
+//			peticion.operation = I2C_READ;
+//			peticion.sensor = SENSOR_LM75B;
+//			peticion.command = LM75B_REG_TEMP;
+//			
+//			osMessageQueuePut(q_I2C_in, &peticion, 0U, 10U);
+//			if(osMessageQueueGet(q_I2C_out, &respuesta, NULL, osWaitForever) == osOK){
+//				test_temp = respuesta.data_rx;
+//			}
 
-			// 2. Pedir Voltaje (INA226)
-			peticion.operation = I2C_READ;
-			peticion.sensor = SENSOR_INA226;
-			peticion.command = INA226_REG_BUS_VOLTAGE;
-			
-			osMessageQueuePut(q_I2C_in, &peticion, 0U, 10U);
-			if(osMessageQueueGet(q_I2C_out, &respuesta, NULL, osWaitForever) == osOK){
-				test_volt = respuesta.data_rx;
-			}
+//			// 2. Pedir Voltaje (INA226)
+//			peticion.operation = I2C_READ;
+//			peticion.sensor = SENSOR_INA226;
+//			peticion.command = INA226_REG_BUS_VOLTAGE;
+//			
+//			osMessageQueuePut(q_I2C_in, &peticion, 0U, 10U);
+//			if(osMessageQueueGet(q_I2C_out, &respuesta, NULL, osWaitForever) == osOK){
+//				test_volt = respuesta.data_rx;
+//			}
 
-			// 3. Pedir Corriente (INA226)
-			peticion.operation = I2C_READ;
-			peticion.sensor = SENSOR_INA226;
-			peticion.command = INA226_REG_CURRENT;
-			
-			osMessageQueuePut(q_I2C_in, &peticion, 0U, 10U);
-			if(osMessageQueueGet(q_I2C_out, &respuesta, NULL, osWaitForever) == osOK){
-				test_curr = respuesta.data_rx;
-			}
+//			// 3. Pedir Corriente (INA226)
+//			peticion.operation = I2C_READ;
+//			peticion.sensor = SENSOR_INA226;
+//			peticion.command = INA226_REG_CURRENT;
+//			
+//			osMessageQueuePut(q_I2C_in, &peticion, 0U, 10U);
+//			if(osMessageQueueGet(q_I2C_out, &respuesta, NULL, osWaitForever) == osOK){
+//				test_curr = respuesta.data_rx;
+//			}
 
-			osDelay(1000); // Repetir cada segundo
-    }
-}
+//			osDelay(1000); // Repetir cada segundo
+//    }
+//}
 	
 	
 /*==========================================================

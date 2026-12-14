@@ -93,6 +93,13 @@ static void enviar_PC(float i, float v);
 ==========================================================*/
  
 int Init_Th_Principal (void) {
+	Init_ThRGB();
+	Init_Thclock();
+	Init_Th_I2C();
+	Init_Thjoy();
+	Init_Th_LCD();
+	Init_ThPWM();
+	Init_Thcom();
 	
   tid_Th_Principal= osThreadNew(Th_Principal, NULL, &Th_Principal_attr);
   if (tid_Th_Principal == NULL) {

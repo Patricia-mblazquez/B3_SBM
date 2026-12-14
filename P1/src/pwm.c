@@ -61,10 +61,10 @@ int Init_ThPWM (void) {
 	}
 	
 	// Crear el hilo de prueba del PWM
-	tid_ThPWM_Test = osThreadNew(ThPWM_Test, NULL, NULL);
-	if (tid_ThPWM_Test == NULL) {
-		return(-1);
-	}	
+//	tid_ThPWM_Test = osThreadNew(ThPWM_Test, NULL, NULL);
+//	if (tid_ThPWM_Test == NULL) {
+//		return(-1);
+//	}	
  
 	return(0);
 }
@@ -112,22 +112,22 @@ static void ThPWM (void *argument) {
 	}
 }
 
-static void ThPWM_Test (void *argument) {
-	(void)argument;                           
-	mensaje_PWM mensaje_prueba;
-	uint8_t tipo = BIP_CORTO_OK;              
-	
-	while (1) {
-		osDelay(3000);
-		mensaje_prueba.bip = tipo;             
-		osMessageQueuePut(q_PWM, &mensaje_prueba, 0, 0);
-		
-		tipo++;
-		if (tipo > BIP_ALARMA) {
-			tipo = BIP_CORTO_OK;
-		}
-	}
-}
+//static void ThPWM_Test (void *argument) {
+//	(void)argument;                           
+//	mensaje_PWM mensaje_prueba;
+//	uint8_t tipo = BIP_CORTO_OK;              
+//	
+//	while (1) {
+//		osDelay(3000);
+//		mensaje_prueba.bip = tipo;             
+//		osMessageQueuePut(q_PWM, &mensaje_prueba, 0, 0);
+//		
+//		tipo++;
+//		if (tipo > BIP_ALARMA) {
+//			tipo = BIP_CORTO_OK;
+//		}
+//	}
+//}
 
 
 /*==========================================================
