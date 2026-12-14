@@ -24,7 +24,7 @@
 ==========================================================*/
 
 typedef enum { MODO_REPOSO, MODO_MEDIDA, MODO_CONFIG } modo_t;
-typedef enum { VISTA_IVP, VISTA_I_MAXMIN, VISTA_V_MAXMIN,VISTA_P_MAXMIN, NUM_VISTAS } vista_t;	// Tipos de vista en Modo MEDIDA
+typedef enum { VISTA_IV, VISTA_I_MAXMIN, VISTA_V_MAXMIN,VISTA_P, VISTA_E, NUM_VISTAS } vista_t;	// Tipos de vista en Modo MEDIDA
 typedef enum { CAMPO_H, CAMPO_M, CAMPO_S, NUM_CAMPOS } campo_t;		// Tipos de campos horas, min, seg
 
 /*==========================================================
@@ -50,16 +50,20 @@ static campo_t campo;
 static float temperatura;
 static uint8_t I_extremos_validos = 0;
 static uint8_t V_extremos_validos = 0;
-static uint8_t P_extremos_validos = 0;
 static float I_actual, I_max, I_min;
 static float V_actual, V_max, V_min;
-static float P_actual, P_max, P_min;
+static float P_actual;
 
 /*---- Hora en edición (Modo CONFIG) ----*/
 static uint32_t aux_h, aux_m, aux_s;
 
 /*---- Control del bucle ----*/
 static uint32_t ultimo_s = 0xFFFFFFFFU;
+
+/*---- Energía ----*/
+static uint8_t energia_activa = 0U;   // 0: parada, 1: contando
+static uint32_t energia_seg = 0U;     // Tiempo transcurrido [s]
+static float energia_mJ = 0.0f;       // Energía [mJ]
 
 
 /*==========================================================
@@ -158,7 +162,7 @@ static void entrar_modo (modo_t nuevo){
 			led(1U, 0U, 0U, 1000U); 	// Led RGB parpadeando en ROJO. 1 s encendido, 1 s apagado
 			break;
 		case MODO_MEDIDA:
-			vista = VISTA_IVP;
+			vista = VISTA_IV;
 			ina_escribir(INA226_REG_CONFIG, INA226_CFG_CONT);	// Modo continuo
 			osDelay(10U);		// Margen para la primera conversión ( evita leer valores antiguos)
 			led(0U, 1U, 0U, 500U); 		// Led RGB parpadeando en VERDE. 500 ms encendido, 500 ms apagado
@@ -292,9 +296,8 @@ static void atender_joystick(mensaje_joystick *msg_joy){
 				V_max = 0; V_min = 0;
 				V_extremos_validos = 0;
 				break;
-			case CENTER:	/* Borrar P MaxMin */
-				P_max = 0; P_min = 0;
-				P_extremos_validos = 0;
+			case CENTER: 
+				energia_activa = !energia_activa; 
 				break;
 			default: 
 				break; 
@@ -337,7 +340,6 @@ static void atender_joystick(mensaje_joystick *msg_joy){
 static void tarea_segundo(void){
 	float temp, i, v, p;
 	uint8_t ok_i = 0U;
-	uint8_t ok_v = 0U;
 	
 	if (modo == MODO_CONFIG){
 		return; 	// No hay adquisición ni envios
@@ -370,7 +372,12 @@ static void tarea_segundo(void){
 		// Leer la tensión
 		if(i2c_leer(SENSOR_INA226, INA226_REG_BUS_VOLTAGE, &v)){
 			V_actual = v;
-			ok_v = 1U;
+			
+			// Enviar al PC solo si la corriente de este segundo también es válida
+			if(ok_i){
+				P_actual = I_actual * V_actual; // mA * V = mW exactos (funciona incluso < 0.25 mW)
+				enviar_PC(I_actual, V_actual);
+			}
 			
 			if (!V_extremos_validos){
 				V_max = v;
@@ -386,21 +393,11 @@ static void tarea_segundo(void){
 		
 		if (i2c_leer(SENSOR_INA226, INA226_REG_POWER, &p)) {
 			P_actual = p;
-			// Enviar al PC solo si la corriente de este segundo también es válida
-			if(ok_i&&ok_v){
-				P_actual = I_actual * V_actual; // mA * V = mW exactos (funciona incluso < 0.25 mW)
-				enviar_PC(I_actual, V_actual);
-			}
-			if (!P_extremos_validos){
-				P_max = p;
-				P_min = p;
-				P_extremos_validos = 1;
-			}else{
-				if (P_max < P_actual)
-					P_max = P_actual;
-				if (P_min > P_actual)
-					P_min = P_actual;
-			}
+			
+			if (energia_activa) {
+				energia_seg++;
+				energia_mJ = P_actual * (float)energia_seg;
+			}	
 		}
 	}
 }
@@ -438,7 +435,7 @@ static int buffer_LCD(void){
 	
 	switch(modo){
 		case MODO_REPOSO:
-			sprintf((char*)msg.Buf, "SBM 2026 T %.1f C", temperatura);
+			sprintf((char*)msg.Buf, "SBM 2026 T: %.1f C", temperatura);
 			msg.linea = 1;
 			if (osMessageQueuePut(q_lcd, &msg, 0U, 50U) != osOK) 
 				return 0;
@@ -454,14 +451,16 @@ static int buffer_LCD(void){
 			if (osMessageQueuePut(q_lcd, &msg, 0U, 50U) != osOK)
 				return 0;
 		
-			if (vista == VISTA_IVP) {
-				sprintf((char*)msg.Buf, "I:%.1fmAV:%.2fVP:%.1fmW", I_actual, V_actual, P_actual);
+			if (vista == VISTA_IV) {
+				sprintf((char*)msg.Buf, "I: %.1fmA  V: %.2fV", I_actual, V_actual);
 			} else if (vista == VISTA_I_MAXMIN) {
 				sprintf((char*)msg.Buf, "Imax:%.1fmA Imin:%.1fmA", I_max, I_min);
 			} else if (vista == VISTA_V_MAXMIN){ 
 				sprintf((char*)msg.Buf, "Vmax:%.2fV Vmin:%.2fV", V_max, V_min);
-			} else {
-				sprintf((char*)msg.Buf, "Px:%.1fmW Pn:%.1fmW", P_max, P_min);
+			} else if (vista == VISTA_P) {
+				sprintf((char*)msg.Buf, "P: %.2fmW", P_actual);
+			} else { //VISTA_E
+				sprintf((char*)msg.Buf, "t: %02us E: %.2fmJ", energia_seg, energia_mJ);
 			}
 			msg.linea = 2;
 			if (osMessageQueuePut(q_lcd, &msg, 0U, 50U) != osOK)
