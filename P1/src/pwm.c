@@ -18,7 +18,7 @@
 /*---- Hilos y colas ----*/
 static osThreadId_t tid_ThPWM;              
 osMessageQueueId_t q_PWM;
-static osThreadId_t tid_ThPWM_Test;  
+//static osThreadId_t tid_ThPWM_Test;  
 
 /*---- Inicialización del PWM ----*/
 static GPIO_InitTypeDef GPIO_InitStruct;
@@ -32,7 +32,7 @@ static TIM_OC_InitTypeDef TIM_Channel_InitStruct;
 
 /*---- Hilos ----*/
 static void ThPWM (void *argument);
-static void ThPWM_Test (void *argument);
+//static void ThPWM_Test (void *argument);
 
 // Inicialización del TIM1_CH1
 static void tim1_PWM_Init(void);

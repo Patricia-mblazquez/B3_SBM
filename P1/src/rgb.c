@@ -33,7 +33,7 @@ osThreadId_t tid_ThRGB_Test;
 
 /*---- Hilos ----*/
 static void ThRGB (void *argument);
-static void ThRGB_Test (void *argument);
+//static void ThRGB_Test (void *argument);
 
 /*---- Inicializacion RGB ----*/
 static void RGB_init(void);
@@ -70,14 +70,22 @@ static void ThRGB (void *argument) {
 	
 	RGB_init();	
 	mensaje_RGB msg;
+	
+	uint8_t estado = 0;
  
   while (1) {
 		
-		osMessageQueueGet(q_RGB, &msg, NULL, osWaitForever);
+		if (osMessageQueueGet(q_RGB, &msg, NULL, 0U) == osOK){
+			estado = 0;
+		} 
 		
-		HAL_GPIO_WritePin(PUERTO_RGB, PIN_LED_R, (msg.R ? GPIO_PIN_SET : GPIO_PIN_RESET));
-		HAL_GPIO_WritePin(PUERTO_RGB, PIN_LED_G, (msg.G ? GPIO_PIN_SET : GPIO_PIN_RESET));
-		HAL_GPIO_WritePin(PUERTO_RGB, PIN_LED_B, (msg.B ? GPIO_PIN_SET : GPIO_PIN_RESET));
+		estado = !estado;
+		
+		HAL_GPIO_WritePin(PUERTO_RGB, PIN_LED_R, ((msg.R&&estado) ? GPIO_PIN_RESET : GPIO_PIN_SET));
+		HAL_GPIO_WritePin(PUERTO_RGB, PIN_LED_G, ((msg.G&&estado) ? GPIO_PIN_RESET : GPIO_PIN_SET));
+		HAL_GPIO_WritePin(PUERTO_RGB, PIN_LED_B, ((msg.B&&estado) ? GPIO_PIN_RESET : GPIO_PIN_SET));
+		
+		osDelay (msg.semiperiodo_ms);
 
   }
 }

@@ -54,7 +54,7 @@ static uint16_t positionL2 = 0;
 
 /**** Creación de los Thread ****/
 static void Th_LCD (void *argument);
-static void Th_LCD_test (void *argument);
+//static void Th_LCD_test (void *argument);
 
 /**** Inicialización del SPI ****/
 void LCD_Reset(void);
@@ -75,10 +75,10 @@ void LCD_symbolToLocalBuffer_L2(uint8_t symbol);
 void Escribe_L2(uint8_t *cadena);
 
 /*---- EJEMPLOS ----*/
-static void LCD_buffer_square(void);
-static void LCD_buffer_A_up(void);
-static void LCD_buffer_A_down(void);
-static void LCD_buffer_progress_bar(void);
+//static void LCD_buffer_square(void);
+//static void LCD_buffer_A_up(void);
+//static void LCD_buffer_A_down(void);
+//static void LCD_buffer_progress_bar(void);
 
 /*==========================================================
 =            CREACIÓN DE HILOS Y COLA DE MENSAJES           =
@@ -126,6 +126,17 @@ static void Th_LCD (void *argument) {
 			Escribe_L1(msg.Buf);
 		} else if(msg.linea == 2){
 			Escribe_L2(msg.Buf);
+			
+			if (msg.subrayado == 1) {          // Subrayar HH (columnas 0 a 11)
+        for (uint8_t x = 0; x <= 11; x++) buffer[384 + x] |= 0x10;
+        LCD_update();
+      } else if (msg.subrayado == 2) {   // Subrayar MM (columnas 15 a 26)
+        for (uint8_t x = 15; x <= 26; x++) buffer[384 + x] |= 0x10;
+        LCD_update();
+      } else if (msg.subrayado == 3) {   // Subrayar SS (columnas 30 a 41)
+        for (uint8_t x = 30; x <= 41; x++) buffer[384 + x] |= 0x10;
+        LCD_update();
+			}
 		}
   }
 }
@@ -410,68 +421,68 @@ void Escribe_L2(uint8_t *cadena){
 ==========================================================*/
 
 /*------- Imprime un cuadrado en la parte superior izquierda -------*/
-static void LCD_buffer_square(void){
-	
-	for(int i=0; i<512; i++){
-		buffer[i] = 0x00; 	// Limpiar todo el buffer
-	}
-	
-	for(int i=0; i<8; i++){
-		buffer[i] = 0xFF; 
-	}
-	
-	LCD_update();
-}
+//static void LCD_buffer_square(void){
+//	
+//	for(int i=0; i<512; i++){
+//		buffer[i] = 0x00; 	// Limpiar todo el buffer
+//	}
+//	
+//	for(int i=0; i<8; i++){
+//		buffer[i] = 0xFF; 
+//	}
+//	
+//	LCD_update();
+//}
 
-/*------- Escribir la letra 'A' en la página 0 (parte superior) -------*/
-static void LCD_buffer_A_up (void){
-	
-	for(int i=0; i<512; i++){
-		buffer[i] = 0x00; 	// Limpiar todo el buffer
-	}
-	
-	buffer[0] = 0x00;
-	buffer[1] = 0x78;
-	buffer[2] = 0x24;
-	buffer[3] = 0x22;
-	buffer[4] = 0x22;
-	buffer[5] = 0x24;
-	buffer[6] = 0x78;
-	buffer[7] = 0x00;
-	
-	LCD_update();
-}
+///*------- Escribir la letra 'A' en la página 0 (parte superior) -------*/
+//static void LCD_buffer_A_up (void){
+//	
+//	for(int i=0; i<512; i++){
+//		buffer[i] = 0x00; 	// Limpiar todo el buffer
+//	}
+//	
+//	buffer[0] = 0x00;
+//	buffer[1] = 0x78;
+//	buffer[2] = 0x24;
+//	buffer[3] = 0x22;
+//	buffer[4] = 0x22;
+//	buffer[5] = 0x24;
+//	buffer[6] = 0x78;
+//	buffer[7] = 0x00;
+//	
+//	LCD_update();
+//}
 
-/*------- Escribir la letra 'A' en la página 3 (parte inferior) -------*/
-static void LCD_buffer_A_down (void){
-	for(int i=0; i<512; i++){
-		buffer[i] = 0x00; 	// Limpiar todo el buffer
-	}
-	
-	buffer[384] = 0x00;
-	buffer[385] = 0x78;
-	buffer[386] = 0x24;
-	buffer[387] = 0x22;
-	buffer[388] = 0x22;
-	buffer[389] = 0x24;
-	buffer[390] = 0x78;
-	buffer[391] = 0x00;
-	
-	LCD_update();
-}
+///*------- Escribir la letra 'A' en la página 3 (parte inferior) -------*/
+//static void LCD_buffer_A_down (void){
+//	for(int i=0; i<512; i++){
+//		buffer[i] = 0x00; 	// Limpiar todo el buffer
+//	}
+//	
+//	buffer[384] = 0x00;
+//	buffer[385] = 0x78;
+//	buffer[386] = 0x24;
+//	buffer[387] = 0x22;
+//	buffer[388] = 0x22;
+//	buffer[389] = 0x24;
+//	buffer[390] = 0x78;
+//	buffer[391] = 0x00;
+//	
+//	LCD_update();
+//}
 
 /*------- Dibujar barra que ocupa el alto del LCD -------*/
-static void LCD_buffer_progress_bar(void){
-	static int ancho_barra = 0; 
-	if (ancho_barra < 128) { 
-		buffer[ancho_barra]       = 0xFF; // Pinta 8 píxeles en la Pág 0 (arriba)
-		buffer[ancho_barra + 128] = 0xFF; // Pinta 8 píxeles en la Pág 1
-		buffer[ancho_barra + 256] = 0xFF; // Pinta 8 píxeles en la Pág 2
-		buffer[ancho_barra + 384] = 0xFF; // Pinta 8 píxeles en la Pág 3 (abajo)
-            
-		ancho_barra++;
-   }
-	
-	LCD_update();
-}
+//static void LCD_buffer_progress_bar(void){
+//	static int ancho_barra = 0; 
+//	if (ancho_barra < 128) { 
+//		buffer[ancho_barra]       = 0xFF; // Pinta 8 píxeles en la Pág 0 (arriba)
+//		buffer[ancho_barra + 128] = 0xFF; // Pinta 8 píxeles en la Pág 1
+//		buffer[ancho_barra + 256] = 0xFF; // Pinta 8 píxeles en la Pág 2
+//		buffer[ancho_barra + 384] = 0xFF; // Pinta 8 píxeles en la Pág 3 (abajo)
+//            
+//		ancho_barra++;
+//   }
+//	
+//	LCD_update();
+//}
 

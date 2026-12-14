@@ -9,6 +9,7 @@
 typedef struct{
 	uint8_t Buf[40];
 	uint8_t linea;
+	uint8_t subrayado; // 0: nada, 1: horas, 2: minutos, 3: segundos
 }MSGQUEUE_LCD_t;
 
 extern osMessageQueueId_t q_lcd;

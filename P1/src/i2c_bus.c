@@ -136,6 +136,12 @@ void Th_I2C(void *argument) {
 							// Pasar de bits a voltaje
 							msg_out.data_rx = (uint16_t)data * 0.00125f;	// [V]
 							break;
+						
+						case INA226_REG_POWER:
+							data = Read_data(INA226_ADDRESS, msg_in.command); 
+							msg_out.data_rx = (uint16_t)data * 0.25f;	//[mW]
+							break;
+						
 						default:	break;
 					}
 				}

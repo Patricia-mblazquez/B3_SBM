@@ -24,7 +24,7 @@
 ==========================================================*/
 
 typedef enum { MODO_REPOSO, MODO_MEDIDA, MODO_CONFIG } modo_t;
-typedef enum { VISTA_IV, VISTA_I_MAXMIN, VISTA_V_MAXMIN, NUM_VISTAS } vista_t;	// Tipos de vista en Modo MEDIDA
+typedef enum { VISTA_IVP, VISTA_I_MAXMIN, VISTA_V_MAXMIN,VISTA_P_MAXMIN, NUM_VISTAS } vista_t;	// Tipos de vista en Modo MEDIDA
 typedef enum { CAMPO_H, CAMPO_M, CAMPO_S, NUM_CAMPOS } campo_t;		// Tipos de campos horas, min, seg
 
 /*==========================================================
@@ -50,8 +50,10 @@ static campo_t campo;
 static float temperatura;
 static uint8_t I_extremos_validos = 0;
 static uint8_t V_extremos_validos = 0;
+static uint8_t P_extremos_validos = 0;
 static float I_actual, I_max, I_min;
 static float V_actual, V_max, V_min;
+static float P_actual, P_max, P_min;
 
 /*---- Hora en edición (Modo CONFIG) ----*/
 static uint32_t aux_h, aux_m, aux_s;
@@ -156,7 +158,7 @@ static void entrar_modo (modo_t nuevo){
 			led(1U, 0U, 0U, 1000U); 	// Led RGB parpadeando en ROJO. 1 s encendido, 1 s apagado
 			break;
 		case MODO_MEDIDA:
-			vista = VISTA_IV;
+			vista = VISTA_IVP;
 			ina_escribir(INA226_REG_CONFIG, INA226_CFG_CONT);	// Modo continuo
 			osDelay(10U);		// Margen para la primera conversión ( evita leer valores antiguos)
 			led(0U, 1U, 0U, 500U); 		// Led RGB parpadeando en VERDE. 500 ms encendido, 500 ms apagado
@@ -290,8 +292,12 @@ static void atender_joystick(mensaje_joystick *msg_joy){
 				V_max = 0; V_min = 0;
 				V_extremos_validos = 0;
 				break;
+			case CENTER:	/* Borrar P MaxMin */
+				P_max = 0; P_min = 0;
+				P_extremos_validos = 0;
+				break;
 			default: 
-				break; // CENTER corta
+				break; 
 		}
 	} 
 	// Funciones del Modo CONFIGURACION
@@ -329,8 +335,9 @@ static void atender_joystick(mensaje_joystick *msg_joy){
 }
 
 static void tarea_segundo(void){
-	float temp, i, v;
+	float temp, i, v, p;
 	uint8_t ok_i = 0U;
+	uint8_t ok_v = 0U;
 	
 	if (modo == MODO_CONFIG){
 		return; 	// No hay adquisición ni envios
@@ -363,11 +370,7 @@ static void tarea_segundo(void){
 		// Leer la tensión
 		if(i2c_leer(SENSOR_INA226, INA226_REG_BUS_VOLTAGE, &v)){
 			V_actual = v;
-			
-			// Enviar al PC solo si la corriente de este segundo también es válida
-			if(ok_i){
-				enviar_PC(I_actual, V_actual);
-			}
+			ok_v = 1U;
 			
 			if (!V_extremos_validos){
 				V_max = v;
@@ -378,6 +381,25 @@ static void tarea_segundo(void){
 					V_max = V_actual;
 				if (V_min > V_actual)
 					V_min = V_actual;
+			}
+		}
+		
+		if (i2c_leer(SENSOR_INA226, INA226_REG_POWER, &p)) {
+			P_actual = p;
+			// Enviar al PC solo si la corriente de este segundo también es válida
+			if(ok_i&&ok_v){
+				P_actual = I_actual * V_actual; // mA * V = mW exactos (funciona incluso < 0.25 mW)
+				enviar_PC(I_actual, V_actual);
+			}
+			if (!P_extremos_validos){
+				P_max = p;
+				P_min = p;
+				P_extremos_validos = 1;
+			}else{
+				if (P_max < P_actual)
+					P_max = P_actual;
+				if (P_min > P_actual)
+					P_min = P_actual;
 			}
 		}
 	}
@@ -432,12 +454,14 @@ static int buffer_LCD(void){
 			if (osMessageQueuePut(q_lcd, &msg, 0U, 50U) != osOK)
 				return 0;
 		
-			if(vista == VISTA_IV){
-				sprintf((char*)msg.Buf, "I: %.2f mA   V: %.2f V", I_actual, V_actual);
-			}else if(vista == VISTA_I_MAXMIN){
-				sprintf((char*)msg.Buf, "Imax: %.2f mA   Imin: %.2f mA", I_max, I_min);
-			}else{ // VISTA_V_MAXMIN
-				sprintf((char*)msg.Buf, "Vmax: %.2f V   Vmin: %.2f V", V_max, V_min);
+			if (vista == VISTA_IVP) {
+				sprintf((char*)msg.Buf, "I:%.1fmAV:%.2fVP:%.1fmW", I_actual, V_actual, P_actual);
+			} else if (vista == VISTA_I_MAXMIN) {
+				sprintf((char*)msg.Buf, "Imax:%.1fmA Imin:%.1fmA", I_max, I_min);
+			} else if (vista == VISTA_V_MAXMIN){ 
+				sprintf((char*)msg.Buf, "Vmax:%.2fV Vmin:%.2fV", V_max, V_min);
+			} else {
+				sprintf((char*)msg.Buf, "Px:%.1fmW Pn:%.1fmW", P_max, P_min);
 			}
 			msg.linea = 2;
 			if (osMessageQueuePut(q_lcd, &msg, 0U, 50U) != osOK)
@@ -447,10 +471,15 @@ static int buffer_LCD(void){
 		case MODO_CONFIG:
 			sprintf((char*)msg.Buf, "PROGRAMAR HORA");
 			msg.linea = 1;
+			msg.subrayado = 0;
 			if (osMessageQueuePut(q_lcd, &msg, 0U, 50U) != osOK)
 				return 0;
 			sprintf((char*)msg.Buf, "%02u:%02u:%02u", (unsigned)aux_h, (unsigned)aux_m, (unsigned)aux_s);
 			msg.linea = 2;
+			if (campo == CAMPO_H)      msg.subrayado = 1;
+			else if (campo == CAMPO_M) msg.subrayado = 2;
+			else                       msg.subrayado = 3;
+			
 			if (osMessageQueuePut(q_lcd, &msg, 0U, 50U)!= osOK)
 				return 0;
 			break;
