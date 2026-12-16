@@ -11,7 +11,7 @@
 #define INA226_REG_POWER 				0x03		// Registro para leer la potencia
 #define INA226_REG_CURRENT			0x04		// Registro para leer la corriente
 #define INA226_REG_CALIBRATION	0x05		// Registro para escribir la calibración
-#define INA226_CAL_VALUE        0x0200	//0x1400 	// Valor de calibración para R_shunt = 0.1 Ohm y Current_LSB = 0.01 mA (5120 = 0x1400)
+#define INA226_CAL_VALUE        0x5000 //0x1400 	// Valor de calibración para R_shunt = 0.1 Ohm y Current_LSB = 0.01 mA (5120 = 0x1400)
 #define INA226_CFG_CONT         0x4127  // Valor de modo continuo
 #define INA226_CFG_PWEDOWN			0x4120	// Valor de modo bajo consumo
 

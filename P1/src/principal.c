@@ -375,7 +375,6 @@ static void tarea_segundo(void){
 			
 			// Enviar al PC solo si la corriente de este segundo también es válida
 			if(ok_i){
-				P_actual = I_actual * V_actual; // mA * V = mW exactos (funciona incluso < 0.25 mW)
 				enviar_PC(I_actual, V_actual);
 			}
 			

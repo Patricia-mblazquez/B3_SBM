@@ -128,7 +128,8 @@ void Th_I2C(void *argument) {
 						case INA226_REG_CURRENT:	// Leer la corriente
 							data = Read_data(INA226_ADDRESS, msg_in.command);
 							// Pasar de bits a corriente
-							msg_out.data_rx = data * 0.01f; //[mA]
+							//msg_out.data_rx = data * 0.01f; //[mA]
+							msg_out.data_rx = data * 0.0025f; //[mA]
 							break;
 						
 						case INA226_REG_BUS_VOLTAGE:	// Leer el voltaje
@@ -139,7 +140,7 @@ void Th_I2C(void *argument) {
 						
 						case INA226_REG_POWER:
 							data = Read_data(INA226_ADDRESS, msg_in.command); 
-							msg_out.data_rx = (uint16_t)data * 0.25f;	//[mW]
+							msg_out.data_rx = (uint16_t)data * 0.0625f;	//[mW]
 							break;
 						
 						default:	break;
