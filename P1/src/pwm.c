@@ -12,13 +12,21 @@
 #include "pwm.h"
 
 /*==========================================================
+=                         MACROS                          =
+==========================================================*/
+
+#define BIP_DURACION_CORTA  100U            
+#define BIP_DURACION_LARGA  300U
+
+
+/*==========================================================
 =                VARIABLES Y OBJETOS GLOBALES               =
 ==========================================================*/
 
 /*---- Hilos y colas ----*/
 static osThreadId_t tid_ThPWM;              
 osMessageQueueId_t q_PWM;
-//static osThreadId_t tid_ThPWM_Test;  
+static osThreadId_t tid_ThPWM_Test;  
 
 /*---- Inicialización del PWM ----*/
 static GPIO_InitTypeDef GPIO_InitStruct;
@@ -32,7 +40,7 @@ static TIM_OC_InitTypeDef TIM_Channel_InitStruct;
 
 /*---- Hilos ----*/
 static void ThPWM (void *argument);
-//static void ThPWM_Test (void *argument);
+static void ThPWM_Test (void *argument);
 
 // Inicialización del TIM1_CH1
 static void tim1_PWM_Init(void);
@@ -59,12 +67,6 @@ int Init_ThPWM (void) {
 	if (tid_ThPWM == NULL) {
 		return(-1);
 	}
-	
-	// Crear el hilo de prueba del PWM
-//	tid_ThPWM_Test = osThreadNew(ThPWM_Test, NULL, NULL);
-//	if (tid_ThPWM_Test == NULL) {
-//		return(-1);
-//	}	
  
 	return(0);
 }
@@ -111,24 +113,6 @@ static void ThPWM (void *argument) {
 		}
 	}
 }
-
-//static void ThPWM_Test (void *argument) {
-//	(void)argument;                           
-//	mensaje_PWM mensaje_prueba;
-//	uint8_t tipo = BIP_CORTO_OK;              
-//	
-//	while (1) {
-//		osDelay(3000);
-//		mensaje_prueba.bip = tipo;             
-//		osMessageQueuePut(q_PWM, &mensaje_prueba, 0, 0);
-//		
-//		tipo++;
-//		if (tipo > BIP_ALARMA) {
-//			tipo = BIP_CORTO_OK;
-//		}
-//	}
-//}
-
 
 /*==========================================================
 =               INICIALIZACIÓN TIM1_CH1 -> PE9              =
@@ -188,4 +172,34 @@ static void pwm_set_frecuencia(uint32_t freq_hz) {
 	__HAL_TIM_SET_COUNTER(&htim1, 0U);
 }
 
+/*==========================================================
+=                       HILO DE TEST                       =
+==========================================================*/
 
+int Init_ThPWM_Test (void) {
+	
+	// Crear el hilo de prueba del PWM
+	tid_ThPWM_Test = osThreadNew(ThPWM_Test, NULL, NULL);
+	if (tid_ThPWM_Test == NULL) {
+		return(-1);
+	}	
+ 
+	return(0);
+}
+
+static void ThPWM_Test (void *argument) {
+	(void)argument;                           
+	mensaje_PWM mensaje_prueba;
+	uint8_t tipo = BIP_CORTO_OK;              
+	
+	while (1) {
+		osDelay(3000);
+		mensaje_prueba.bip = tipo;             
+		osMessageQueuePut(q_PWM, &mensaje_prueba, 0, 0);
+		
+		tipo++;
+		if (tipo > BIP_ALARMA) {
+			tipo = BIP_CORTO_OK;
+		}
+	}
+}

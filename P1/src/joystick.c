@@ -45,7 +45,7 @@
 
 /*---- Hilos y colas ----*/
 osThreadId_t tid_Thjoy;                
-static osThreadId_t tid_Thjoy_Test;
+osThreadId_t tid_Thjoy_Test;
 osMessageQueueId_t q_joy;
 
 /*---- Timers ----*/
@@ -111,12 +111,6 @@ int Init_Thjoy(void){
 		return(-1);
 	}
 	
-	// Crear el hilo de test del joystick
-//	tid_Thjoy_Test = osThreadNew(Thjoy_Test, NULL, NULL);
-//	if (tid_Thjoy_Test == NULL) {
-//		return(-1);
-//	}
-	
 	return 0;
 }
 
@@ -181,18 +175,6 @@ static void Thjoy (void *argument) {
 		}    
 	}
 }
-
-/******** Thread de Test ********/
-//static void Thjoy_Test(void *argument) {
-//	(void)argument;
-//	mensaje_joystick rx;
-//	
-//	while (1) {
-//		if (osMessageQueueGet(q_joy, &rx, NULL, osWaitForever) == osOK) {
-//			debug_joy_rx = rx;
-//		}
-//	}
-//}
 
 /*==========================================================
 =                INICIALIZACIÓN JOYSTICK                   =
@@ -266,3 +248,28 @@ static void Tim_Long_Callback (void const *arg) {
 	osThreadFlagsSet(tid_Thjoy, FLAG_LARGO);
 }
 
+/*==========================================================
+=                       HILO DE TEST                       =
+==========================================================*/
+
+int Init_Thjoy_Test(void){
+	
+	// Crear el hilo de test del joystick
+	tid_Thjoy_Test = osThreadNew(Thjoy_Test, NULL, NULL);
+	if (tid_Thjoy_Test == NULL) {
+		return(-1);
+	}
+	
+	return 0;
+}
+
+static void Thjoy_Test(void *argument) {
+	(void)argument;
+	mensaje_joystick rx;
+	
+	while (1) {
+		if (osMessageQueueGet(q_joy, &rx, NULL, osWaitForever) == osOK) {
+			debug_joy_rx = rx;
+		}
+	}
+}

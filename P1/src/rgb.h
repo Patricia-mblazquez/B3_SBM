@@ -8,7 +8,8 @@
 #include "stm32f4xx_hal.h"
 
 
-/*----------------- TIPOS DE DATOS (STRUCTS) -----------------*/
+/*----------------- TIPOS DE DATOS -----------------*/
+/* Estructuras */
 typedef struct {                               
   uint8_t R;
 	uint8_t G;
@@ -18,15 +19,12 @@ typedef struct {
 
 /*----------------- VARIABLES GLOBALES -----------------*/
 
-// Thread
-extern osThreadId_t tid_ThRGB;
-
-// Cola de mensajes entre hilos
 extern osMessageQueueId_t q_RGB;
 
-/******** DECLARACIÓN DE FUNCIONES ********/
+/*----------------- FUNCIONES PÚBLICAS -----------------*/
  
 int Init_ThRGB (void);
+int Init_ThRGB_Test(void);
 
 
 #endif

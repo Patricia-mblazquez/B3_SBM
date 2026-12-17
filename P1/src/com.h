@@ -7,14 +7,11 @@
 
 /*----------------- VARIABLES GLOBALES -----------------*/
 
-// Threads
-extern osThreadId_t tid_Thcom;                
-
-// Cola de mensajes entre hilos
 extern osMessageQueueId_t q_COM;
 
-/*----------------- FUNCIONES -----------------*/
+/*----------------- FUNCIONES PÚBLICAS -----------------*/
 
 int Init_Thcom (void);
+int Init_Thcom_Test (void);
          
 #endif

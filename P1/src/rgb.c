@@ -33,7 +33,7 @@ osThreadId_t tid_ThRGB_Test;
 
 /*---- Hilos ----*/
 static void ThRGB (void *argument);
-//static void ThRGB_Test (void *argument);
+static void ThRGB_Test (void *argument);
 
 /*---- Inicializacion RGB ----*/
 static void RGB_init(void);
@@ -55,12 +55,6 @@ int Init_ThRGB (void) {
   if (tid_ThRGB == NULL) {
     return(-1);
   }
-	
-	// Crear el hilo Test
-//	tid_ThRGB_Test = osThreadNew(ThRGB_Test, NULL, NULL);
-//  if (tid_ThRGB_Test == NULL) {
-//    return(-1);
-//  }
 	
   return(0);
 }
@@ -90,26 +84,6 @@ static void ThRGB (void *argument) {
   }
 }
 
-//static void ThRGB_Test (void *argument) {
-//	(void)argument;
-//	
-//	mensaje_RGB msg_prueba;
-//	uint8_t contador = 0;
-//	
-//	while (1) {
-//		osDelay(500);
-//		
-//		contador++;
-//		
-//		msg_prueba.R = contador & 0x01;
-//		msg_prueba.G = contador & 0x02;
-//		msg_prueba.B = contador & 0x04;
-//		
-//		osMessageQueuePut(q_RGB, &msg_prueba, 0, 0);
-//		
-//	}
-//}
-
 /*==========================================================
 =                      INICIALIZACIÓN                      =
 ==========================================================*/
@@ -129,3 +103,38 @@ static void RGB_init(void){
   HAL_GPIO_Init(PUERTO_RGB, &GPIO_InitStruct);
 
 } 
+
+/*==========================================================
+=                       HILO DE TEST                       =
+==========================================================*/
+
+int Init_ThRGB_Test (void) {
+	
+	// Crear el hilo Test
+	tid_ThRGB_Test = osThreadNew(ThRGB_Test, NULL, NULL);
+  if (tid_ThRGB_Test == NULL) {
+    return(-1);
+  }
+	
+  return(0);
+}
+
+static void ThRGB_Test (void *argument) {
+	(void)argument;
+	
+	mensaje_RGB msg_prueba;
+	uint8_t contador = 0;
+	
+	while (1) {
+		osDelay(500);
+		
+		contador++;
+		
+		msg_prueba.R = contador & 0x01;
+		msg_prueba.G = contador & 0x02;
+		msg_prueba.B = contador & 0x04;
+		
+		osMessageQueuePut(q_RGB, &msg_prueba, 0, 0);
+		
+	}
+}

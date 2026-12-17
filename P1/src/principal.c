@@ -11,13 +11,8 @@
 #include "cmsis_os2.h"
 #include <stdio.h>
 
-#include "clock.h"
-#include "i2c_bus.h"
-#include "joystick.h"
-#include "lcd.h"
-#include "pwm.h"
-#include "com.h"
-#include "rgb.h"
+#include "principal.h"
+
 
 /*==========================================================
 =                  ENUMERACIÓN DE ESTADOS                   =

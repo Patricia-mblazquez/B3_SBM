@@ -61,12 +61,6 @@ int Init_Thcom (void) {
     return(-1);
   }
 	
-	// Crear el hilo de prueba del COM-PC
-//	tid_Thcom_Test = osThreadNew(Thcom_Test, NULL, NULL);
-//  if (tid_Thcom_Test == NULL) {
-//    return(-1);
-//  }
-	
   return(0);
 }
  
@@ -85,18 +79,6 @@ void Thcom (void *argument) {
 		
   }
 }
- 
-//void Thcom_Test (void *argument) {
-//	(void)argument;
-// 
-//	char mensaje[64]= "Mensaje de prueba\r\n";
-//	
-//  while (1) {
-//    osMessageQueuePut(q_COM, mensaje, 0, 0);
-//		osDelay(1000);
-//  }
-//}
-
 
 /*==========================================================
 =                    INICIALIZACIÓN UART                   =
@@ -118,3 +100,28 @@ static void USAR_Callback(uint32_t event){
 	}
 }
 
+/*==========================================================
+=                       HILO DE TEST                       =
+==========================================================*/
+
+int Init_Thcom_Test (void) {
+	
+	// Crear el hilo de prueba del COM-PC
+	tid_Thcom_Test = osThreadNew(Thcom_Test, NULL, NULL);
+  if (tid_Thcom_Test == NULL) {
+    return(-1);
+  }
+	
+  return(0);
+}
+
+void Thcom_Test (void *argument) {
+	(void)argument;
+ 
+	char mensaje[64]= "Mensaje de prueba\r\n";
+	
+  while (1) {
+    osMessageQueuePut(q_COM, mensaje, 0, 0);
+		osDelay(1000);
+  }
+}
